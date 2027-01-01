@@ -26,6 +26,7 @@ import type { Transport, TransportEvents } from "@earendil-works/pi-roam/v1/serv
 import type { Backend, Vmm } from "./backend.ts";
 import type { Mount, SandboxSettings, VmState } from "./contract.ts";
 import { ConnectionActivity } from "./frames.ts";
+import { privateHome } from "./home-provider.ts";
 import { localImage } from "./image.ts";
 import { tcpHosts } from "./internal.ts";
 import { policyOf, vmOptions } from "./network.ts";
@@ -375,12 +376,15 @@ export class Sandboxes {
 			vfsMounts[mount.guest] = mount.writable ? folder : new gondolin.ReadonlyProvider(folder);
 		}
 		let native: VMOptions["native"];
+		let hooks: NonNullable<VMOptions["vfs"]>["hooks"];
 		let booted = false;
 		let disconnected = false;
 		if (remote) {
 			const home = join(this.#folder(sandbox), "home");
 			if (!(await lstat(home)).isDirectory()) throw new Error("gondolin: restore the remote home before starting");
-			vfsMounts["/root"] = new gondolin.RealFSProvider(home);
+			const provider = new gondolin.RealFSProvider(home);
+			hooks = privateHome(provider, running.life.signal);
+			vfsMounts["/root"] = provider;
 			this.#options.onState(sandbox, { phase: "starting", since: this.#now(), problem: null });
 			native = {
 				remote: true,
@@ -405,7 +409,7 @@ export class Sandboxes {
 				cpus: settings.cpus,
 				rootfs: { size: `${settings.disk}G`, ...(remote ? { mode: "cow" as const } : {}) },
 				tmpfs: Object.fromEntries(GUEST_TMPFS.map((path) => [path, {}])),
-				vfs: { mounts: vfsMounts },
+				vfs: { mounts: vfsMounts, ...(hooks ? { hooks } : {}) },
 				...network.options,
 				sandbox: {
 					...backend,

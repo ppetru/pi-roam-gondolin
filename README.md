@@ -245,6 +245,18 @@ operations incur round trips and don't have all the semantics of a local disk; p
 for intensive builds. This is not a hardened multi-tenant offering. Test recovery and your workload before
 using real data.
 
+### Git in a remote home
+
+A non-root controller couldn't write Git objects through the remote SDK 0.15 adapter. Git creates
+an object with mode `0444` and writes it through the creating descriptor. The adapter closes that
+descriptor after creation, then tries to reopen the read-only file for each write. The plugin keeps
+the creating descriptor for those writes in the private home only, until the guest's release event or
+VM teardown. No extra privileges or broader file modes. This doesn't change linked folders.
+
+This targets a specific SDK behavior, not full POSIX emulation. At most 128 such creations can be
+pending per home. Guest releases identify a path, not a handle: a concurrent close on the same path
+can end the workaround early. Check write errors and keep backups. Recheck at SDK upgrades.
+
 ## Setting one up manually
 
 1. **Settings → + New → Gondolin sandbox** (under "Machines"), at the place it should apply to (Global for every
