@@ -1,6 +1,7 @@
 // Names only the plugin's own facets share: how a session's worker reaches a sandbox through the server's relay.
 
 import { bool, method, obj, Server, SessionId, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { AgentThingId } from "@earendil-works/pi-roam/v1/sessions";
 import { SandboxId } from "./contract.ts";
 import { gondolinPlugin } from "./plugin.ts";
 
@@ -40,11 +41,11 @@ export function filesOf(sandbox: string): string {
 	return `badlogic.gondolin:${sandbox}`;
 }
 
-/** For the page's attach part: a policy flag, never a request to provision. */
-export const SessionSandboxPolicy = gondolinPlugin.remote("session-sandbox-policy", {
+/** Whether Files should wait on first placement. No browser method to request a VM. */
+export const SessionSandboxSetup = gondolinPlugin.remote("session-sandbox-setup", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { managed: bool() },
+	admission: obj({ agent: AgentThingId }),
+	state: { managed: bool(), unplaced: bool() },
 });

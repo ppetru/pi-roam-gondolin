@@ -6,7 +6,7 @@ import { useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { AttacherProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect } from "react";
 import { messages } from "./messages.ts";
-import { SessionSandboxPolicy } from "./own.ts";
+import { SessionSandboxSetup } from "./own.ts";
 
 export function SandboxAttachments({ where, report }: AttacherProps) {
 	const { session } = where;
@@ -17,10 +17,11 @@ export function SandboxAttachments({ where, report }: AttacherProps) {
 	}, [session, report, why]);
 	return session ? <Pending key={session} session={session} report={report} why={why} /> : null;
 }
-const READ = ["managed"] as const;
+const READ = ["managed", "unplaced"] as const;
 function Pending({ session, report, why }: { session: SessionId; report: AttacherProps["report"]; why: string }) {
-	const state = useHeld(SessionSandboxPolicy, { session }, READ);
+	const state = useHeld(SessionSandboxSetup, { session }, READ);
 	const wait = state.kind === "loading" || (state.kind === "ready" && state.held.data.managed);
+	const unplaced = state.kind === "ready" && state.held.data.unplaced;
 	useEffect(() => {
 		const done = () => report({ kind: "none", why });
 		if (!wait) {
@@ -28,8 +29,11 @@ function Pending({ session, report, why }: { session: SessionId; report: Attache
 			return;
 		}
 		report({ kind: "loading" });
+		// A "none" report drops the held attachment. Start the Files grace period
+		// only after assignment, not while the session is waiting for a slot.
+		if (unplaced) return;
 		const timeout = setTimeout(done, 30000);
 		return () => clearTimeout(timeout);
-	}, [wait, report, why]);
+	}, [wait, unplaced, report, why]);
 	return null;
 }

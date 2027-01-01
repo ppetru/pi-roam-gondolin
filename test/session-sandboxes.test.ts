@@ -3,7 +3,9 @@ import { it } from "node:test";
 import { Machine, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { Sandbox } from "../contract.ts";
-import { checkMachines, managed, managedProjects } from "../session-sandboxes.ts";
+import { problemOf } from "../runtime.ts";
+import { CAPACITY } from "../sandboxes.ts";
+import { atCapacity, checkMachines, managed, managedProjects } from "../session-sandboxes.ts";
 
 it("opts in direct child sessions only, and never enables a wildcard", () => {
 	const projects = managedProjects(" dev,shared,dev ");
@@ -30,4 +32,14 @@ it("checks exclusive Work on a session-local target, including on restart", () =
 		assert.throws(() => checkMachines({ mine: own, other }, "mine", true), /another machine/);
 		checkMachines({ mine: own, other: { ...other, ticks: ["read"] } }, "mine", true);
 	}
+});
+
+it("recovers placement only for a capacity refusal on this start", () => {
+	const denied = { phase: "stopped" as const, since: 71, problem: problemOf(new Error(CAPACITY)) };
+	assert.equal(atCapacity(denied, 71), true);
+	assert.equal(atCapacity(denied, 72), false);
+	assert.equal(atCapacity(undefined, 71), false);
+	assert.equal(atCapacity({ ...denied, phase: "running" }, 71), false);
+	assert.equal(atCapacity({ ...denied, problem: null }, 71), false);
+	assert.equal(atCapacity({ ...denied, problem: problemOf(new Error("unavailable")) }, 71), false);
 });

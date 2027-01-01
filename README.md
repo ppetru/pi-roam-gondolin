@@ -92,7 +92,8 @@ and default locations first; hiding a picker is not a permission rule.
 - Start a normal Coding session, with or without a first attachment. No custom start screen or provisioning
   endpoint. A worker-start hook checks the actual session's parent and agent grants, creates a sandbox with
   a stable key in the session and sets its location to `/root` before the worker runs. An attachment part
-  keeps the composer waiting for Files during setup (up to 30 seconds); only Files receives the upload.
+  keeps the composer waiting during placement, then allows up to 30 seconds for Files to become ready.
+  Only Files receives the upload.
 - Without a profile the sandbox starts with the plugin's default settings, **no linked folders, private services or secrets**.
   The server's configured remote default applies in remote mode. No one needs Use of This device to start
   an ordinary session here. Manual setup and reconfiguration still require it.
@@ -103,11 +104,18 @@ and default locations first; hiding a picker is not a permission rule.
   another machine the agent can work on refuses the start instead of falling back. Turning it off stops
   future assignments; it does not remove existing sandboxes or revoke access.
 
-**If the first start fails:** the plugin retries placing the working folder twice before letting the worker
-start. It never resubmits your message or replays your command. If the host stays down, Roam 1.12 may leave
-the first send waiting. Keep your original file and copy your draft before reloading. A reload can reopen the
-same sandbox once service is back, but it does not recover an unsent message or a pending browser attachment.
-Check the transcript before sending again.
+**If all slots are busy**, keep the page open. Roam may say “Uploading files…” even before the
+upload starts. After the two quick placement retries, a fresh sandbox capacity refusal asks Roam to
+recover the session route after 15 seconds. This repeats while the route is held and capacity is still
+unavailable. It does not lift a stop, reserve a slot, guarantee ordering, or interrupt another session.
+In a two-slot test on Roam 1.12 the first send waited over 30 seconds, then completed with one upload
+and one worker command after a slot was freed. No reload or second Send.
+
+**Other first-start failures:** the plugin retries placing the working folder twice. It never resubmits
+your message or replays your command. If the host stays down, Roam 1.12 may leave the first send waiting.
+Keep your original file and copy your draft before reloading. A reload can reopen the same sandbox once
+service is back, but it does not recover an unsent message or a pending browser attachment. Check the
+transcript before sending again.
 
 **Scope:** this grants compute to the project, not to a list of individual people. Anyone who can cause a
 session worker to start there can cause provisioning, including by opening a session. Apply quotas and

@@ -26,11 +26,12 @@ import {
 	thingIdFor,
 	WorkerRunnerWraps,
 } from "@earendil-works/pi-roam/v1/server";
-import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { DEFAULT_SETTINGS, Sandbox } from "./contract.ts";
-import { SessionSandboxPolicy } from "./own.ts";
+import { AgentKind, type AgentThingId, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { DEFAULT_SETTINGS, Sandbox, type VmState } from "./contract.ts";
+import { SessionSandboxSetup } from "./own.ts";
 import { gondolinPlugin } from "./plugin.ts";
 import type { Profiles } from "./profiles.ts";
+import { CAPACITY } from "./sandboxes.ts";
 
 /** Exact, direct parent workspace IDs only. Never match a name, prefix, or inherited template. */
 export function managedProjects(text: string | undefined): ReadonlySet<string> {
@@ -51,28 +52,33 @@ export function managed(projects: ReadonlySet<string>, place: Place): boolean {
 	return place.kind === SessionWorkspace.name && place.parent !== null && projects.has(place.parent);
 }
 
-/** A browser can learn whether to wait for Files. It cannot request a sandbox or supply its settings. */
+/** The page can wait for first placement, never request a VM or select its settings. */
 export function serveSessionSandboxes(
 	host: FacetHost<PiRoamPrincipal>,
 	projects: ReadonlySet<string>,
 	profiles: Profiles,
 ) {
-	const yes = allow({});
 	const no = deny("gondolin: not a session reader");
 	host.serve(
-		SessionSandboxPolicy,
-		({ session }, _principal, _admitted, self) => {
-			if (!projects.size) return { managed: constant(false) };
+		SessionSandboxSetup,
+		({ session }, _principal, { agent }, self) => {
+			if (!projects.size) return { managed: constant(false), unplaced: constant(false) };
 			const place = self.get(Workspace, { workspace: session });
+			const current = self.get(AgentKind.contract, { workspace: session, thing: agent });
+			const active = self.derive([place.info], ([info]) => managed(projects, info));
+			const unplaced = self.derive([active, current.location], ([on, location]) => on && location === null);
 			return {
-				managed: self.derive([place.info], ([info]) => managed(projects, info)),
+				managed: active,
+				unplaced,
 			};
 		},
 		{
 			admit: ({ session }, principal, self) => {
 				if (principal.kind !== "person") return constant(no);
 				const { answer } = self.get(SessionAccess, { session, callerKey: callerKey(principal) });
-				return self.derive([answer], ([value]) => (value?.ticks.includes("read") ? yes : no));
+				return self.derive([answer], ([value]) =>
+					value?.ticks.includes("read") ? allow({ agent: value.agentThing as AgentThingId }) : no,
+				);
 			},
 		},
 	);
@@ -81,7 +87,11 @@ export function serveSessionSandboxes(
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(WorkerRunnerWraps, (inner) => ({
 			async start(address, context) {
-				await runtime.value.host.root((ctx) => assign(address.params.session, projects, profiles, ctx), context);
+				const recover = () => runtime.value.sessions.recover(address);
+				await runtime.value.host.root(
+					(ctx) => assign(address.params.session, projects, profiles, ctx, recover),
+					context,
+				);
 				return inner.start(address, context);
 			},
 			stop: (session) => inner.stop(session),
@@ -127,6 +137,7 @@ async function assign(
 	projects: ReadonlySet<string>,
 	profiles: Profiles,
 	ctx: Ctx<PiRoamPrincipal>,
+	recover: () => void,
 ) {
 	const workspace = session;
 	const ws = await ctx.get(Workspace, { workspace });
@@ -171,6 +182,7 @@ async function assign(
 	// Placing the folder connects to the VM. Retry a transient launch failure here, before
 	// starting the worker, never by replaying a command, submission or upload.
 	const folder = parent && profiles.get(parent)?.workLayout ? "/root/work" : "/root";
+	const started = Date.now();
 	const retryDelays = [500, 2000];
 	for (let attempt = 0; ; attempt++) {
 		check(true);
@@ -180,9 +192,28 @@ async function assign(
 			break;
 		} catch (error) {
 			const ms = retryDelays[attempt];
-			if (ms === undefined || ctx.abortSignal?.aborted) throw error;
-			await delay(ms, undefined, { signal: ctx.abortSignal });
+			if (ctx.abortSignal?.aborted) throw error;
+			if (ms !== undefined) {
+				await delay(ms, undefined, { signal: ctx.abortSignal });
+				continue;
+			}
+			// Placement precedes the worker, so the runner's crash recovery cannot help.
+			// Let Roam retry a held route, not a released or suspended one. It holds a
+			// recover request made during start until the start fails. No pending queue,
+			// new browser call, or replay of a send, command or upload.
+			const sandbox = await ctx.get(Sandbox.contract, { workspace, thing: made.thing });
+			if (atCapacity(sandbox.vm?.value, started)) {
+				await delay(15_000, undefined, { signal: ctx.abortSignal });
+				check(true);
+				if (agent.location.value === null) recover();
+			}
+			throw error;
 		}
 	}
 	check(true);
+}
+
+/** Only a fresh slot refusal, never another launch error or an old problem on a saved machine. */
+export function atCapacity(state: VmState | undefined, started: number): boolean {
+	return state?.phase === "stopped" && state.since >= started && state.problem?.details === CAPACITY;
 }
