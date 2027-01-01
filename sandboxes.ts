@@ -205,13 +205,15 @@ export class Sandboxes {
 		const running = this.#running.get(sandbox);
 		if (running === undefined || running.stopping) return this.#stopped.get(sandbox);
 		running.stopping = true;
-		running.life.abort();
+		// On planned stops keep the private home and its authority check alive for guest writeback.
+		if (problem) running.life.abort();
 		for (const channel of running.channels) channel.end("The sandbox stopped");
 		const done = (async () => {
 			try {
 				const vm = await running.started;
 				// Closing stops the VMM at once: what the guest wrote and never flushed would be lost from its disk.
-				await flushed(vm);
+				await flushed(vm, this.#options.remote ? running.life.signal : undefined);
+				running.life.abort();
 				await vm.close();
 			} catch {
 				// A VM that never started has nothing to close.
@@ -303,6 +305,8 @@ export class Sandboxes {
 				.then(async (start) => {
 					if (start.guard) {
 						await start.guard(running.life.signal, () => {
+							// Revocation takes precedence even if a planned stop is already syncing.
+							running.life.abort();
 							if (this.#running.get(sandbox) === running) void this.stop(sandbox);
 						});
 						if (running.stopping) throw new Error("gondolin: session profile no longer applies");
@@ -636,11 +640,14 @@ function missingOnly(error: unknown): undefined {
 const FLUSH_MS = 10_000;
 
 /** Flushes the guest's file systems to its disk (`sync`), for at most `FLUSH_MS`; a guest that can't is let be. */
-async function flushed(vm: VM): Promise<void> {
+async function flushed(vm: VM, life?: AbortSignal): Promise<void> {
+	if (life?.aborted) return;
 	const abort = new AbortController();
 	const timer = setTimeout(() => abort.abort(), FLUSH_MS);
 	try {
-		await vm.exec(["sync"], { signal: abort.signal });
+		const signal = life ? AbortSignal.any([life, abort.signal]) : abort.signal;
+		const pending = Promise.resolve().then(() => vm.exec(["sync"], { signal }));
+		await abortable(pending, signal);
 	} catch {
 		// A guest gone or hung: closing is all that is left.
 	} finally {

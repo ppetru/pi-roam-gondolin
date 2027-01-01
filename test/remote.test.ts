@@ -129,3 +129,69 @@ it("shares a single start, keeps distinct homes through controller replacement a
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+it("keeps remote writeback alive through sync but rejects new opens on revocation, even during sync", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "remote-flush-"));
+	let provider: gondolin.RealFSProvider;
+	let revoke: () => void;
+	let revokeDuringSync = false;
+	const stand = {
+		...gondolin,
+		VM: {
+			create: async (options: gondolin.VMOptions) => {
+				provider = options.vfs?.mounts?.["/root"] as gondolin.RealFSProvider;
+				return {
+					start: async () => {},
+					close: async () => {},
+					exec: async (argv: string[]) => {
+						if (argv[0] !== "sync") return;
+						if (revokeDuringSync) revoke();
+						const file = await provider.open("/last", "r+");
+						try {
+							await file.write(Buffer.from("end"), 0, 3, 0);
+						} finally {
+							await file.close();
+						}
+					},
+				};
+			},
+		},
+	} as unknown as Gondolin;
+	const boxes = new Sandboxes({
+		root,
+		remote,
+		gondolin: stand,
+		backend: () => assert.fail("local"),
+		image: { ensure: async () => assert.fail("local") },
+		daemonFolder: async () => root,
+		onState: () => {},
+		problemOf: () => assert.fail("unexpected failure"),
+	});
+	t.after(async () => {
+		await boxes.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	for (const id of ["normal", "revoked", "race"]) {
+		await boxes.initialize(id);
+		await boxes.start(id, async () => ({
+			settings,
+			mounts: [],
+			secrets: {},
+			label: id,
+			guard: async (_signal, stop) => {
+				revoke = stop;
+			},
+		}));
+		const created = await provider!.open("/last", "w", 0o444);
+		await created.close();
+		revokeDuringSync = id === "race";
+		if (id === "revoked") revoke!();
+		await boxes.stop(id);
+		assert.equal(
+			await readFile(join(root, "sandboxes", id, "home", "last"), "utf8"),
+			id === "normal" ? "end" : "",
+			id,
+		);
+		await assert.rejects(provider!.open("/last", "r"), { name: "AbortError" });
+	}
+});
