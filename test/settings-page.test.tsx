@@ -245,3 +245,12 @@ it("accepts a build ID only when entered explicitly at creation", async () => {
 	assert.equal(value(), undefined);
 	assert.deepEqual(on.errors, []);
 });
+
+it("explains which files survive a remote stop", async () => {
+	const on = await opened(
+		{ ...DEFAULT_SETTINGS, remoteId: "build-box", imageBuildId: "1d86e7c2-9d2d-52ba-9985-152b988442a3" },
+		RUNNING,
+	);
+	await on.screen.findByText(/Remote host: build-box.*Only \/root and linked folders persist/);
+	assert.deepEqual(on.errors, []);
+});

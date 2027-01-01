@@ -43,6 +43,7 @@ import { messages } from "./messages.ts";
 import { Target } from "./own.ts";
 import { gondolinPlugin } from "./plugin.ts";
 import { type OpenChannel, Relay, type Ticketed } from "./relay.ts";
+import { remoteOf } from "./remote.ts";
 import { Sandboxes, type StartSpec } from "./sandboxes.ts";
 import { checkedMounts, normalSettings } from "./settings.ts";
 import { GondolinStore, settingsOf } from "./store.ts";
@@ -71,6 +72,7 @@ export const GondolinRuntime = gondolinPlugin.local("runtime", {
 		take: method(obj({ person: str(), handle: str() }), union([str(), nul()])),
 		/** Gets the image ready in the background (a new sandbox's first start then needn't wait for it). */
 		prepare: method(),
+		initialize: method(obj({ sandbox: SandboxId })),
 		/** Starts sandbox `sandbox`'s VM unless it runs; answers once it runs (refused, in words, when it can't). */
 		start: method(obj({ sandbox: SandboxId })),
 		/** Runs Try it's command (`TRY_IT`) in sandbox `sandbox`'s VM, started first when it isn't running. */
@@ -168,6 +170,7 @@ export function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 					gondolin,
 					root: root(),
 					backend: () => backendOf(THIS_HOST),
+					remote: remoteOf(),
 					image,
 					daemonFolder: () =>
 						stagedDaemon(
@@ -270,6 +273,10 @@ export function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 				staged.delete(handle);
 				return entry.value;
 			},
+			initialize: async ({ sandbox }) => {
+				await sandboxes.value.initialize(sandbox);
+				return null;
+			},
 			prepare: async () => {
 				void image.ensure().catch(() => {});
 				return null;
@@ -294,7 +301,10 @@ export function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 				return null;
 			},
 			reset: async ({ sandbox }) => {
-				await sandboxes.value.reset(sandbox);
+				await sandboxes.value.reset(
+					sandbox,
+					(await settingsOf(store, sandbox, await live.promise)).remoteId !== undefined,
+				);
 				return null;
 			},
 			forget: async ({ sandbox }) => {

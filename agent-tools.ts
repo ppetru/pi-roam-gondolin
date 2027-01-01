@@ -39,6 +39,7 @@ import {
 	ImageBuildId,
 	InternalEndpoints,
 	Mount,
+	RemoteId,
 	Sandbox,
 	SandboxId,
 	SandboxSecret,
@@ -103,6 +104,7 @@ const SandboxInfo = obj({
 				),
 				allowedHosts: arr(HostPattern),
 				imageBuildId: ImageBuildId,
+				remoteId: RemoteId,
 				internalEndpoints: InternalEndpoints,
 				memory: int(),
 				cpus: int(),
@@ -133,8 +135,7 @@ const SandboxInfo = obj({
  */
 export const SANDBOXES = {
 	name: agentKind(Sandbox.name),
-	description:
-		"Gondolin sandboxes: Linux VMs on This device that sessions work in, with the folders, secrets and hosts allowed.",
+	description: "Gondolin sandboxes: Linux VMs that sessions work in, with the folders, secrets and hosts allowed.",
 	instructions:
 		"A sandbox is a machine: a session works in it once its location is the sandbox and a folder in it. These tools " +
 		"read and set one up. Secrets' values come from people only: you keep or drop a secret, a person adds one in the " +
@@ -323,7 +324,7 @@ export function changed(
 		}
 	}
 	const defined = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
-	const { imageBuildId: _build, ...editable } = now;
+	const { remoteId: _remote, imageBuildId: _build, ...editable } = now;
 	return {
 		...editable,
 		...defined,

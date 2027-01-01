@@ -4,9 +4,11 @@ import { gondolinPlugin } from "./plugin.ts";
 
 export const messages = gondolinPlugin.messages({
 	en: {
-		imageLabel: "Local image build ID (optional)",
+		imageLabel: "Image build ID (optional)",
 		imageHint:
-			"Leave blank for the standard image. Only choose a trusted build already imported on this device. This choice is permanent, even after a disk reset.",
+			"Leave blank for the configured default. Only choose a trusted build installed on the VM host. This choice is permanent, even after a disk reset.",
+		remoteSelected: (id: string, image: string) =>
+			`Remote host: ${id}. Build: ${image}. Only /root and linked folders persist across stops. Reset deletes /root, including uploads.`,
 		imageSelected: (id: string) => `Local image: ${id}`,
 		imageInvalid: "Enter a Gondolin build ID (UUID), not a tag or path.",
 		imageMissing: "That build is not in this device's Gondolin image store for this architecture.",
@@ -15,7 +17,7 @@ export const messages = gondolinPlugin.messages({
 		tickEdit: "Edit",
 		tickInspect: "Inspect",
 		tickManage: "Manage",
-		where: "The sandbox is a Linux VM on this Pi's own machine (This device): the folders below are that machine's, and only they exist in the sandbox.",
+		where: "The sandbox runs on Pi's configured VM host. Linked folders come from This device. A remote host must be trusted with your files and secrets.",
 		folders: "Folders",
 		foldersHint: "Folders of This device to link in. Nothing else of This device is visible in the sandbox.",
 		hostFolder: "Folder on This device",
@@ -128,9 +130,11 @@ export const messages = gondolinPlugin.messages({
 		toolMake: "Make sandboxes",
 	},
 	de: {
-		imageLabel: "Build-ID eines lokalen Images (optional)",
+		imageLabel: "Build-ID des Images (optional)",
 		imageHint:
-			"Leer lassen für das Standard-Image. Wähle nur einen vertrauenswürdigen, auf diesem Gerät importierten Build. Die Auswahl gilt auch nach dem Zurücksetzen der Festplatte.",
+			"Leer lassen für das voreingestellte Image. Wähle nur einen vertrauenswürdigen Build auf dem VM-Host. Die Auswahl gilt auch nach dem Zurücksetzen der Festplatte.",
+		remoteSelected: (id: string, image: string) =>
+			`Entfernter Host: ${id}. Build: ${image}. Nur /root und verknüpfte Ordner bleiben beim Stoppen erhalten. Beim Zurücksetzen wird /root samt Uploads gelöscht.`,
 		imageSelected: (id: string) => `Lokales Image: ${id}`,
 		imageInvalid: "Gib eine Gondolin-Build-ID (UUID) ein, kein Tag und keinen Pfad.",
 		imageMissing: "Dieser Build ist für diese Architektur nicht im lokalen Gondolin-Image-Speicher vorhanden.",
@@ -139,7 +143,7 @@ export const messages = gondolinPlugin.messages({
 		tickEdit: "Bearbeiten",
 		tickInspect: "Einsehen",
 		tickManage: "Verwalten",
-		where: "Die Sandbox ist eine Linux-VM auf Pis eigenem Rechner (dieses Gerät): Die Ordner unten sind die dieses Rechners, und nur sie gibt es in der Sandbox.",
+		where: "Die Sandbox läuft auf dem konfigurierten VM-Host. Verknüpfte Ordner stammen von diesem Gerät. Vertraue einem entfernten Host nur, wenn er deine Dateien und Geheimnisse sehen darf.",
 		folders: "Ordner",
 		foldersHint:
 			"Ordner dieses Geräts, die verknüpft werden. Sonst ist nichts von diesem Gerät in der Sandbox sichtbar.",

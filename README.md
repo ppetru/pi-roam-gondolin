@@ -46,10 +46,53 @@ platform packages: the daemon `gondolind` and, on Linux x86_64 and Apple silicon
 published daemons (`@earendil-works/pi-env` 1.11.0, for the static Linux daemon that runs in the guest). Gondolin is
 loaded as it is installed (`chord.external`), not bundled. See "Requirements" for what the machine needs.
 
+## Remote execution
+
+**Experimental, server-wide and off by default.** Use this on a separate Pi with a trusted compute host
+when Pi itself cannot run VMs. It uses [Gondolin's native remote protocol](https://earendil-works.github.io/gondolin/remote/)
+through a command chosen by the server operator. No worker, browser, sandbox setting or model supplies command
+arguments. Existing local sandboxes are not converted. To run one again, return to local mode.
+
+1. On the compute host install the matching `gondolind` and backend (for Linux x86_64, KVM and
+   `gondolin-krun-runner` on the daemon's PATH). Use the same architecture as Pi so the staged `pi-env`
+   matches. As the daemon user, import the [guest image](#local-images) and note the build ID. Protect the
+   image store and use an empty, trusted working directory. A missing build can trigger a daemon registry
+   lookup; restrict its egress if you require offline operation.
+2. Arrange an authenticated, non-interactive byte stream to that daemon. For SSH, pin the host key, disable
+   forwarding, use a dedicated account and restrict the key to a fixed command. **The daemon protocol itself
+   is powerful**: it can request host paths and processes. A forced command alone does not isolate a host.
+   Run the daemon with only the files, devices, resources and network access it needs. Keep launch credentials
+   outside any folders allowed into guests. Trust the remote system with the data and credentials it handles.
+3. Set `PI_ROAM_GONDOLIN_REMOTE` in the **server** environment and restart Pi. Example for the standard
+   x86_64 build with a preconfigured SSH alias:
+
+   ```sh
+   export PI_ROAM_GONDOLIN_REMOTE='{"id":"compute","command":["ssh","-T","-oBatchMode=yes","-oStrictHostKeyChecking=yes","-oServerAliveInterval=10","-oServerAliveCountMax=3","vm-host","gondolind"],"vmm":"krun","images":["8b4c0797-b265-59c4-aade-f63a3097e792"]}'
+   ```
+
+`id` is a stable placement name, not a credential or a replacement for host authentication. Never reuse it
+for a different trust domain. `command` is an argv array, `vmm` is `krun` or `qemu`, and `images` lists approved
+build IDs, default first. New sandboxes keep their placement and build across edits. A changed ID, a removed
+build grant or a missing launcher fails the start; there is no fallback to a local VM. Do not mix this with
+Gondolin's own remote environment switches. The usual permission to set up a sandbox is still required.
+
+**What survives a remote stop:** the sandbox's private `/root` (including uploads), plus your explicitly
+linked folders. Pi serves these from the controller over Gondolin VFS. Each start mounts the same private
+`<data>/badlogic.gondolin/sandboxes/<sandbox>/home/` over the image's `/root`; put image defaults outside
+that directory. Don't link other folders there. The system disk is temporary: tools installed outside
+`/root` disappear at stop. Bake them into the image or keep a reproducible setup in your project. There is
+no checkpoint transfer. A disconnect ends running commands; check their effects before retrying. Back up the
+home and Pi state together. **Reset system disk and deletion both remove the private home and uploads.**
+
+The guest disk limit does not cover controller files. Provide separate storage limits. Remote filesystem
+operations incur round trips and don't have all the semantics of a local disk; prefer a guest-local cache
+for intensive builds. This is not a hardened multi-tenant offering. Test recovery and your workload before
+using real data.
+
 ## Setting one up
 
 1. **Settings → + New → Gondolin sandbox** (under "Machines"), at the place it should apply to (Global for every
-   project). You need Use of This device there: the sandbox links This device's folders and runs there.
+   project). You need Use of This device there: the sandbox can link This device's folders.
 2. **Folders**: Add folder, then the folder on This device (`/home/me/code/app`), the folder in the sandbox (it
    follows the host folder's name, `/workspace/app`, until you edit it), and **Read only** (the default) or **Read and
    write**. Nothing else of This device exists in the sandbox.
@@ -120,9 +163,11 @@ folder in the sandbox twice; a secret named like the guest's own variables (`HOM
 - **Stops** after its idle minutes unused, with Stop now, when a change of its settings needs a new VM, on Reset,
   when it is deleted, and when the plugin stops (an Apply of it, Pi's shutdown). A stop flushes the guest's disk
   first; programs in kept terminals end with it; the next use starts it again.
-- **Keeps** its system disk (`/`: `/root`, `/etc`, what `apk add` installed) across stops, in Pi's data folder
+- **Local mode keeps** its system disk (`/`: `/root`, `/etc`, what `apk add` installed) across stops, in Pi's data folder
   (`<data>/badlogic.gondolin/sandboxes/<sandbox>/disk.qcow2`). `/tmp`, `/var/tmp`, `/var/cache` and `/var/log` live
   in memory. Deleting the sandbox removes its folder and its secrets.
+
+- **Remote mode keeps** the private home, not the system disk. See [Remote execution](#remote-execution).
 
 ## The image
 
@@ -138,7 +183,7 @@ once and select its **build ID** when making each sandbox. Leave the field blank
    gondolin image import /path/to/guest-assets
    ```
 
-2. Copy the `Imported buildId` UUID. In the new sandbox form, paste it into **Local image build ID**.
+2. Copy the `Imported buildId` UUID. In the new sandbox form, paste it into **Image build ID**.
    Use the ID, not a path, URL or tag. No image is downloaded for this sandbox. The build must already
    be in the store and match the host architecture. Agents can't select an image through their tools.
 3. Set a disk size large enough for the image and your work. Start the sandbox. The ID appears in Settings;

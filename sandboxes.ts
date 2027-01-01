@@ -9,7 +9,8 @@
 // again. Kept terminals end with their VM.
 //
 // A local build is pinned at creation; otherwise use the plugin's default (`image.ts`).
-// The system disk (`/`, with `/root`) is the sandbox's own qcow2 file in its folder, kept across VM starts, made from
+// Remote VMs get a fresh root disk per start and a private persistent /root served by Pi.
+// Locally the system disk (`/`, with `/root`) is the sandbox's own qcow2 file in its folder, kept across VM starts, made from
 // the image at its first start (a checkpoint of a fresh VM, so Gondolin writes it), kept while its image is in
 // Gondolin's store, and made anew on a reset. `/tmp`, `/var/tmp`, `/var/cache` and `/var/log` are in memory, per start.
 // The backend is chosen per system (`backend.ts`). Secrets' values reach Gondolin's network policy for one start; the
@@ -18,15 +19,16 @@
 // A channel is pi-env's daemon (`pi-env serve --token <hex>`), linked in read-only at `/opt/pi-roam`, run with
 // `vm.exec` and its stdin and stdout as the channel's bytes.
 
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ExecProcess, VM, VMOptions } from "@earendil-works/gondolin";
+import { type ExecProcess, spawnNativeConnection, type VM, type VMOptions } from "@earendil-works/gondolin";
 import type { Transport, TransportEvents } from "@earendil-works/pi-roam/v1/server";
 import type { Backend, Vmm } from "./backend.ts";
 import type { Mount, SandboxSettings, VmState } from "./contract.ts";
 import { ConnectionActivity } from "./frames.ts";
 import { localImage } from "./image.ts";
 import { policyOf, vmOptions } from "./network.ts";
+import { checkRemote, type Remote } from "./remote.ts";
 import { GUEST_DAEMON_FOLDER, GUEST_TMPFS } from "./settings.ts";
 
 /** The parts of Gondolin's SDK the sandboxes use (the module, or a test's stand-in). */
@@ -49,6 +51,7 @@ export type StartSpec = {
 /** What the sandboxes are made with. */
 export type SandboxesOptions = {
 	readonly gondolin: Gondolin;
+	readonly remote?: Remote | undefined;
 	/** The plugin's data folder on This device: each sandbox's folder (its system disk) is below it. */
 	readonly root: string;
 	/** The VM backend for this machine (`backend.ts`): refused at a start while it says what is missing. */
@@ -106,6 +109,7 @@ export class Sandboxes {
 	// Each sandbox's last stop, waited for before it starts again (its disk is locked by the VM until it closed).
 	readonly #stopped = new Map<string, Promise<void>>();
 	readonly #timer: NodeJS.Timeout;
+	readonly #changing = new Set<string>();
 	#closed = false;
 
 	constructor(options: SandboxesOptions) {
@@ -190,17 +194,43 @@ export class Sandboxes {
 	}
 
 	/** Stops sandbox `sandbox`'s VM and removes its system disk: the next start makes it anew from the image. */
-	async reset(sandbox: string): Promise<void> {
-		await this.stop(sandbox);
-		await rm(this.#disk(sandbox), { force: true });
-		await rm(this.#diskFacts(sandbox), { force: true });
+	async reset(sandbox: string, remote = false): Promise<void> {
+		await this.#changeStorage(sandbox, async () => {
+			if (remote) {
+				await rm(join(this.#folder(sandbox), "home"), { recursive: true, force: true });
+				await this.initialize(sandbox);
+				return;
+			}
+			await rm(this.#disk(sandbox), { force: true });
+			await rm(this.#diskFacts(sandbox), { force: true });
+		});
+	}
+
+	/** Only make and an explicit reset may create a remote sandbox's private home. */
+	async initialize(sandbox: string): Promise<void> {
+		const dir = this.#folder(sandbox);
+		await mkdir(dir, { recursive: true, mode: 0o700 });
+		await mkdir(join(dir, "home"), { mode: 0o700 });
 	}
 
 	/** Stops sandbox `sandbox`'s VM and removes its folder (it is gone). Safe to repeat. */
 	async forget(sandbox: string): Promise<void> {
-		await this.stop(sandbox);
-		this.#stopped.delete(sandbox);
-		await rm(this.#folder(sandbox), { recursive: true, force: true });
+		await this.#changeStorage(sandbox, async () => {
+			this.#stopped.delete(sandbox);
+			await rm(this.#folder(sandbox), { recursive: true, force: true });
+		});
+	}
+
+	/** No new channel may race deletion or reset after stop has released the VM. */
+	async #changeStorage(sandbox: string, change: () => Promise<void>): Promise<void> {
+		if (this.#changing.has(sandbox)) throw new Error("gondolin: sandbox storage is busy");
+		this.#changing.add(sandbox);
+		try {
+			await this.stop(sandbox);
+			await change();
+		} finally {
+			this.#changing.delete(sandbox);
+		}
 	}
 
 	/** Whether sandbox `sandbox` has a VM running or starting. */
@@ -218,6 +248,7 @@ export class Sandboxes {
 	/** Sandbox `sandbox`'s running VM, else one started now with `spec()` (one start for every channel waiting). */
 	async #runningOf(sandbox: string, spec: () => Promise<StartSpec>): Promise<Running> {
 		for (;;) {
+			if (this.#closed || this.#changing.has(sandbox)) throw new Error("gondolin: sandbox storage unavailable");
 			const there = this.#running.get(sandbox);
 			if (there !== undefined && !there.stopping) return there;
 			const stopped = this.#stopped.get(sandbox);
@@ -229,7 +260,7 @@ export class Sandboxes {
 				.then(() => spec())
 				.then((start) => {
 					running.settings = start.settings;
-					return this.#start(sandbox, start);
+					return this.#start(sandbox, start, running);
 				}),
 			settings: undefined,
 			channels: new Set(),
@@ -256,7 +287,7 @@ export class Sandboxes {
 	}
 
 	/** Starts sandbox `sandbox`'s VM with `spec`, its system disk made first when it has none for its image. */
-	async #start(sandbox: string, { settings, mounts, secrets, label }: StartSpec): Promise<VM> {
+	async #local(sandbox: string, settings: SandboxSettings): Promise<NonNullable<VMOptions["sandbox"]>> {
 		const { gondolin } = this.#options;
 		const backend = this.#options.backend();
 		if (backend.problem !== undefined) throw new Error(`gondolin: ${backend.problem}`);
@@ -270,6 +301,13 @@ export class Sandboxes {
 			));
 		this.#options.onState(sandbox, { phase: "starting", since: this.#now(), problem: null });
 		const disk = await this.#diskFor(sandbox, settings, image, backend.vmm, local);
+		return { vmm: backend.vmm, imagePath: local ?? disk.image, rootDiskPath: disk.path, rootDiskFormat: "qcow2" };
+	}
+
+	async #start(sandbox: string, { settings, mounts, secrets, label }: StartSpec, running: Running): Promise<VM> {
+		const { gondolin, remote } = this.#options;
+		checkRemote(remote, { ...settings, mounts: [...mounts] });
+		const backend = remote ? { vmm: remote.vmm } : await this.#local(sandbox, settings);
 		const daemonFolder = await this.#options.daemonFolder();
 		const network = networkOf(gondolin, settings, secrets);
 		const vfsMounts: NonNullable<NonNullable<VMOptions["vfs"]>["mounts"]> = {
@@ -279,26 +317,49 @@ export class Sandboxes {
 			const folder = new gondolin.RealFSProvider(mount.host);
 			vfsMounts[mount.guest] = mount.writable ? folder : new gondolin.ReadonlyProvider(folder);
 		}
+		let native: VMOptions["native"];
+		let booted = false;
+		let disconnected = false;
+		if (remote) {
+			const home = join(this.#folder(sandbox), "home");
+			if (!(await lstat(home)).isDirectory()) throw new Error("gondolin: restore the remote home before starting");
+			vfsMounts["/root"] = new gondolin.RealFSProvider(home);
+			this.#options.onState(sandbox, { phase: "starting", since: this.#now(), problem: null });
+			native = {
+				remote: true,
+				image: settings.imageBuildId!,
+				connect: () => {
+					const conn = spawnNativeConnection([...remote.command]);
+					const lost = () => {
+						disconnected = true;
+						if (this.#running.get(sandbox) === running && !running.stopping && booted)
+							void this.stop(sandbox, this.#options.problemOf(new Error("gondolin: remote connection ended")));
+					};
+					void conn.exited.then(lost, lost);
+					return conn;
+				},
+			};
+		}
 		const vm = await gondolin.VM.create(
 			vmOptions({
 				sessionLabel: label,
+				...(native ? { native } : {}),
 				memory: `${settings.memory}M`,
 				cpus: settings.cpus,
-				rootfs: { size: `${settings.disk}G` },
+				rootfs: { size: `${settings.disk}G`, ...(remote ? { mode: "cow" as const } : {}) },
 				tmpfs: Object.fromEntries(GUEST_TMPFS.map((path) => [path, {}])),
 				vfs: { mounts: vfsMounts },
 				...network.options,
 				sandbox: {
-					vmm: backend.vmm,
-					imagePath: local ?? disk.image,
-					rootDiskPath: disk.path,
-					rootDiskFormat: "qcow2",
+					...backend,
 					...network.sandbox,
 				},
 			}),
 		);
 		try {
 			await vm.start();
+			if (disconnected) throw new Error("gondolin: remote connection ended during startup");
+			booted = true;
 		} catch (error) {
 			await vm.close().catch(() => {});
 			throw error;

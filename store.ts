@@ -16,6 +16,7 @@ import {
 import { DEFAULT_SETTINGS, SandboxId, SandboxSettings, SecretName, VmState } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { gondolinPlugin } from "./plugin.ts";
+import { type Remote, remoteOf } from "./remote.ts";
 
 /**
  * A sandbox's settings as version 1 kept them (0.1.0's first commit): an image of the person's choice, no secrets.
@@ -109,16 +110,29 @@ export const GondolinStore = gondolinPlugin.local("store", {
 });
 
 /** Check grants at the write, so even a stale agent edit cannot put back a service a person revoked. */
-export function replaceSettings(draft: SandboxSettings, next: SandboxSettings, agent: boolean): void {
+export function replaceSettings(draft: SandboxSettings, next: SandboxSettings, agent: boolean, remote?: Remote): void {
 	if (agent && JSON.stringify(draft.internalEndpoints ?? []) !== JSON.stringify(next.internalEndpoints ?? [])) {
 		throw forbidden("gondolin: only people may change private endpoints", {
 			message: messages.message("privatePeople"),
 		});
 	}
+	// Even for an agent's make, the server supplies the configured placement and default build.
+	const assigned =
+		remote !== undefined &&
+		draft.remoteId === undefined &&
+		draft.imageBuildId === undefined &&
+		next.remoteId === remote.id &&
+		next.imageBuildId === remote.images[0];
+	if (
+		next.remoteId !== undefined &&
+		!assigned &&
+		(agent || (draft.remoteId !== undefined && draft.remoteId !== next.remoteId))
+	)
+		throw forbidden("gondolin: cannot change remote placement");
 	// The build ID is supplied only at creation. A later configure must leave it untouched.
 	if (
 		next.imageBuildId !== undefined &&
-		(agent || (draft.imageBuildId !== undefined && draft.imageBuildId !== next.imageBuildId))
+		((agent && !assigned) || (draft.imageBuildId !== undefined && draft.imageBuildId !== next.imageBuildId))
 	) {
 		throw forbidden("gondolin: the image can only be chosen at creation", {
 			message: messages.message("imagePeople"),
@@ -140,7 +154,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			vms,
 			tokens,
 			setAll: async ({ sandbox, agent, settings: next, tokens: kept }, ctx) => {
-				await settings.change(sandbox, (draft) => replaceSettings(draft, next, agent), ctx);
+				await settings.change(sandbox, (draft) => replaceSettings(draft, next, agent, remoteOf()), ctx);
 				await tokens.change(sandbox, (draft) => Object.assign(draft, structuredClone(kept)), ctx);
 				return null;
 			},

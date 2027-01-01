@@ -28,6 +28,7 @@ import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { Sandbox, type SandboxId, type SettingsChange } from "./contract.ts";
 import { localImage } from "./image.ts";
 import { messages } from "./messages.ts";
+import { checkRemote, remoteOf } from "./remote.ts";
 import { GondolinRuntime } from "./runtime.ts";
 import { keptSettings, sameVm } from "./settings.ts";
 import { GondolinStore, settingsOf } from "./store.ts";
@@ -84,22 +85,25 @@ export function serveSandbox(host: FacetHost<PiRoamPrincipal>): void {
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const caller = callerOf(by);
 			await usesThisDevice(caller, workspace, ctx);
+			const remote = remoteOf();
 			if (input.imageBuildId !== undefined) {
 				if (caller.kind === "agent")
 					throw forbidden("gondolin: only people may select an image", {
 						message: messages.message("imagePeople"),
 					});
 				try {
-					localImage({ resolveImageSelector }, input.imageBuildId);
+					if (!remote) localImage({ resolveImageSelector }, input.imageBuildId);
 				} catch {
 					throw invalid("args", "gondolin: local build unavailable", {
 						message: messages.message("imageMissing"),
 					});
 				}
 			}
-			await keep(thing, input.settings, caller, ctx, input.imageBuildId);
+			const imageBuildId = input.imageBuildId ?? remote?.images[0];
+			await keep(thing, input.settings, caller, ctx, imageBuildId, remote?.id);
+			if (remote) await (await ctx.get(GondolinRuntime, {})).initialize({ sandbox: thing }, ctx);
 			// The image, fetched or built once, is ready by the first use more often than not.
-			if (input.imageBuildId === undefined) await (await ctx.get(GondolinRuntime, {})).prepare(ctx);
+			if (!remote && input.imageBuildId === undefined) await (await ctx.get(GondolinRuntime, {})).prepare(ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await machineGone(thing, ctx);
@@ -124,11 +128,16 @@ async function keep(
 	caller: Caller,
 	ctx: Ctx<PiRoamPrincipal>,
 	imageBuildId?: string,
+	remoteId?: string,
 ): Promise<{ readonly changed: boolean }> {
 	const runtime = await ctx.get(GondolinRuntime, {});
 	const store = await ctx.get(GondolinStore, {});
 	const vault = await ctx.get(Secrets, {});
+	if ("imageBuildId" in wanted || "remoteId" in wanted)
+		throw forbidden("gondolin: placement is not an editable setting");
 	const change = await runtime.check({ settings: wanted }, ctx);
+	const placement = { ...(imageBuildId ? { imageBuildId } : {}), ...(remoteId ? { remoteId } : {}) };
+	checkRemote(remoteOf(), { ...(await settingsOf(store, thing, ctx)), ...placement, mounts: change.mounts });
 	const before = new Map(((await store.tokens.get(thing, ctx))?.tokens ?? []).map(({ name, token }) => [name, token]));
 	const tokens: { name: string; token: string }[] = [];
 	const made: string[] = [];
@@ -171,7 +180,7 @@ async function keep(
 		{
 			sandbox: thing,
 			agent: caller.kind === "agent",
-			settings: { ...keptSettings(change), ...(imageBuildId === undefined ? {} : { imageBuildId }) },
+			settings: { ...keptSettings(change), ...placement },
 			tokens: { tokens },
 		},
 		ctx,

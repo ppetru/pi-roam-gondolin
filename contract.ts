@@ -33,6 +33,7 @@ export { messages } from "./messages.ts";
 
 /** Gondolin's build ID, not a path, mutable tag or URL. Only a make can choose it. */
 export const BUILD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const RemoteId = opt(str({ min: 1, max: 64, pattern: "^[a-zA-Z0-9_-]+$" }));
 export const ImageBuildId = opt(str({ min: 36, max: 36, pattern: BUILD_ID.source }));
 
 /** A full path: starts with `/`, no control characters. */
@@ -101,6 +102,7 @@ export const DEFAULT_ALLOWED_HOSTS: readonly string[] = [
  * system disk (GiB), and the minutes it stays up unused (0: until Pi stops). Without a build ID the plugin supplies its standard image.
  */
 export const SandboxSettings = obj({
+	remoteId: RemoteId,
 	imageBuildId: ImageBuildId,
 	mounts: arr(Mount, { max: 32 }),
 	secrets: arr(SandboxSecret, { max: 32 }),
