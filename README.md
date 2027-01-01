@@ -22,6 +22,7 @@ keeps its own changes. Leave the field blank for the original Alpine image.
 **[Remote execution](#remote-execution)** runs the VM on a trusted host without giving the Pi server KVM
 access. Each start uses a fresh system disk; `/root` and uploads stay on Pi. Local mode keeps its previous
 disk behavior. The two modes are not interchangeable for a saved sandbox.
+On a planned stop, the private home now stays open for guest writeback during `sync`.
 
 **[Automatic session sandboxes](#automatic-session-sandboxes).** Opt projects in on the server. Open a normal
 session for an independent machine, come back to the same session for its files. No machine needs to be
@@ -251,6 +252,10 @@ that directory. Don't link other folders there. The system disk is temporary: to
 `/root` disappear at stop. Bake them into the image or keep a reproducible setup in your project. There is
 no checkpoint transfer. A disconnect ends running commands; check their effects before retrying. Back up the
 home and Pi state together. **Reset system disk and deletion both remove the private home and uploads.**
+
+On a normal stop, the plugin closes channels and gives the guest up to ten seconds to sync while the
+private home is still available. A profile revocation takes priority over that wait. This is best effort,
+not protection against a lost connection, interrupted command or unsaved application buffers.
 
 The guest disk limit does not cover controller files. Provide separate storage limits. Remote filesystem
 operations incur round trips and don't have all the semantics of a local disk; prefer a guest-local cache
