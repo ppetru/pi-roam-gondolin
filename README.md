@@ -127,7 +127,7 @@ The server validates these settings at startup. No credentials, paths, folder li
 in profiles. A profile applies to **new automatic sandbox assignments**. It does not adopt machines created
 before that profile existed, nor does it affect manually created machines.
 
-- Image and sizing are creation defaults. `memory` is MiB, `disk` is GiB. Without a build ID the server's
+- By default image and sizing are creation defaults. `memory` is MiB, `disk` is GiB. Without a build ID the server's
   normal local or remote default applies. Remote images must still be approved on that host. Keep older
   images available for the sessions that use them.
 - Network access is **deployment policy**, including for existing profiled sessions. Restart Pi to change
@@ -139,6 +139,19 @@ before that profile existed, nor does it affect manually created machines.
   session agent's Work must still match. Losing that scope stops the VM. Moving a session is not a profile
   migration. Restore the original placement to use it again. As with other sharing changes, stop work before
   changing access: stopping compute is not an instantaneous network firewall or a way to recall copied data.
+
+### Updating remote images
+
+To roll out a build to **existing and new** automatic remote sandboxes bound to one profile, set
+`"followImage":true` and an explicit `imageBuildId` on that profile. Import the build on the daemon and
+include it in the remote `images` allow-list first. Restart Pi to apply configuration; drain work beforehand
+because this stops running VMs. The next boot uses the selected build with the same private home. Existing
+home files and startup scripts must be compatible with the new image. This is not a live system upgrade.
+
+The option is off by default. Local disks, manual pins and sandboxes without that binding are unchanged.
+A missing or unapproved selection or local-only server with `followImage` enabled rejects the configuration.
+For rollback select the previous approved ID. Turning the option off restores each sandbox's **creation**
+pin, not the last image it ran; a pin no longer approved cannot boot. Removing the profile still blocks starts.
 
 ### Raw TCP for a project
 
@@ -197,7 +210,7 @@ arguments. Existing local sandboxes are not converted. To run one again, return 
 
 `id` is a stable placement name, not a credential or a replacement for host authentication. Never reuse it
 for a different trust domain. `command` is an argv array, `vmm` is `krun` or `qemu`, and `images` lists approved
-build IDs, default first. New sandboxes keep their placement and build across edits. A changed ID, a removed
+build IDs, default first. Placement and creation pins survive edits; [managed remote images](#updating-remote-images) can override the build. A changed ID, a removed
 build grant or a missing launcher fails the start; there is no fallback to a local VM. Do not mix this with
 Gondolin's own remote environment switches. The usual permission to set up a sandbox is still required.
 

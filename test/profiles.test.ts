@@ -5,6 +5,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { DEFAULT_SETTINGS } from "../contract.ts";
 import { tcpHosts } from "../internal.ts";
 import { effective, readProfiles, sessionInput } from "../profiles.ts";
+import { checkRemote, type Remote } from "../remote.ts";
 import { replaceSettings } from "../store.ts";
 
 const project = ids.workspace("dev");
@@ -85,4 +86,35 @@ it("takes raw TCP only as exact, non-overlapping server mappings", () => {
 	]) {
 		assert.throws(() => readProfiles(text(rule, other), projects), /invalid PI_ROAM_GONDOLIN_PROFILES/, other);
 	}
+});
+
+it("tracks only an explicitly approved remote profile build and keeps the original pin", () => {
+	const next = "2d86e7c2-9d2d-52ba-9985-152b988442a3";
+	const remote: Remote = { id: "compute", command: ["launcher"], vmm: "krun", images: [next] };
+	const updated = { ...row, followImage: true, imageBuildId: next };
+	const text = JSON.stringify([updated]);
+	for (const invalid of [
+		{ ...updated, imageBuildId: undefined },
+		{ ...updated, followImage: "yes" },
+		{ ...row, followImage: true },
+	]) {
+		assert.throws(
+			() => readProfiles(JSON.stringify([invalid]), projects, remote),
+			/invalid PI_ROAM_GONDOLIN_PROFILES/,
+		);
+	}
+	assert.throws(() => readProfiles(text, projects), /invalid PI_ROAM_GONDOLIN_PROFILES/);
+	const profiles = readProfiles(text, projects, remote);
+	const local = { ...DEFAULT_SETTINGS, profile, imageBuildId: row.imageBuildId };
+	const saved = { ...local, remoteId: remote.id };
+	const current = effective(saved, profiles);
+	assert.equal(current.imageBuildId, next);
+	checkRemote(remote, current);
+	assert.throws(() => checkRemote({ ...remote, id: "different" }, current), /execution host/);
+	assert.equal(effective(local, profiles).imageBuildId, row.imageBuildId);
+	assert.equal(effective({ ...saved, profile: undefined }, profiles).imageBuildId, row.imageBuildId);
+	const pinned = readProfiles(JSON.stringify([{ ...updated, followImage: false }]), projects, remote);
+	assert.equal(effective(saved, pinned).imageBuildId, row.imageBuildId);
+	assert.throws(() => checkRemote(remote, effective(saved, pinned)), /not approved/);
+	assert.equal(saved.imageBuildId, row.imageBuildId);
 });

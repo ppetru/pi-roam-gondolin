@@ -11,6 +11,7 @@ import { SANDBOX_SWITCHES, SandboxToolsKind } from "./contract.ts";
 import { serveDrafts } from "./drafts.ts";
 import { gondolinPlugin } from "./plugin.ts";
 import { readProfiles } from "./profiles.ts";
+import { remoteOf } from "./remote.ts";
 import { GondolinRuntime, serveRuntime } from "./runtime.ts";
 import { serveSandbox } from "./sandbox.ts";
 import { serveStore } from "./store.ts";
@@ -23,7 +24,7 @@ export default defineFacet((host) => {
 	serveToolSwitches(host, SandboxToolsKind, SANDBOX_SWITCHES, SandboxSwitches);
 	serveStore(host);
 	const projects = managedProjects(process.env.PI_ROAM_GONDOLIN_PROJECTS);
-	const profiles = readProfiles(process.env.PI_ROAM_GONDOLIN_PROFILES, projects);
+	const profiles = readProfiles(process.env.PI_ROAM_GONDOLIN_PROFILES, projects, remoteOf());
 	serveSessionSandboxes(host, projects);
 	serveRuntime(host, profiles);
 	serveSandbox(host, profiles);
