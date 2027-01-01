@@ -26,6 +26,7 @@ disk behavior. The two modes are not interchangeable for a saved sandbox.
 **[Automatic session sandboxes](#automatic-session-sandboxes).** Opt projects in on the server. Open a normal
 session for an independent machine, come back to the same session for its files. No machine needs to be
 chosen. A new conversation branch within an existing session shares that session's sandbox.
+When all slots are busy, a pending first message and attachment can now continue on the same page once a slot opens.
 
 **[Project profiles](#server-managed-session-profiles).** Give new sessions a preselected build and size,
 and let the server set network access for all profiled sessions in a project. No per-session setup. Moving
