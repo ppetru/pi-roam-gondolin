@@ -27,6 +27,10 @@ disk behavior. The two modes are not interchangeable for a saved sandbox.
 session for an independent machine, come back to the same session for its files. No machine needs to be
 chosen. A new conversation branch within an existing session shares that session's sandbox.
 
+**[Project profiles](#server-managed-session-profiles).** Give new sessions a preselected build and size,
+and let the server set network access for all profiled sessions in a project. No per-session setup. Moving
+one out of the project stops its VM rather than transferring that access.
+
 **Status:** tested on Linux x86_64 KVM with the default image and a custom build containing Nix. The tests
 covered private HTTP access and revocation, restarting with a missing build, recovery after restoring the image and
 reset. The remote test used SSH over loopback with KVM denied to the Pi server. Files and uploads survived
