@@ -23,11 +23,16 @@ keeps its own changes. Leave the field blank for the original Alpine image.
 access. Each start uses a fresh system disk; `/root` and uploads stay on Pi. Local mode keeps its previous
 disk behavior. The two modes are not interchangeable for a saved sandbox.
 
+**[Automatic session sandboxes](#automatic-session-sandboxes).** Opt projects in on the server. Open a normal
+session for an independent machine, come back to the same session for its files. No machine needs to be
+chosen. A new conversation branch within an existing session shares that session's sandbox.
+
 **Status:** tested on Linux x86_64 KVM with the default image and a custom build containing Nix. The tests
 covered private HTTP access and revocation, restarting with a missing build, recovery after restoring the image and
 reset. The remote test used SSH over loopback with KVM denied to the Pi server. Files and uploads survived
-both a daemon failure during a write and a controller restart. Not a physical two-host benchmark. This fork
-does **not** bundle a Nix image or automatically allocate a VM per conversation.
+both a daemon failure during a write and a controller restart. Stock Coding tests covered first attachments after transient
+launch failures, simultaneous opens, archive/restore and session deletion. Not a physical two-host benchmark.
+This fork does **not** bundle a Nix image.
 
 **Compatibility:** the plugin ID is the same as upstream's. Use one or the other, not both. Try this on a
 separate Pi first; changing back with fork-specific settings has not been tested. Roam 1.12 worked for
