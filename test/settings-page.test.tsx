@@ -257,10 +257,15 @@ it("explains which files survive a remote stop", async () => {
 
 it("marks profile settings as server managed even for a sandbox editor", async () => {
 	const on = await opened(
-		{ ...DEFAULT_SETTINGS, profile: { project: pi, session: sessionOf(ids.workspace("session")) } },
+		{
+			...DEFAULT_SETTINGS,
+			tcpEndpoints: ["db.example:5432=10.0.0.3"],
+			profile: { project: pi, session: sessionOf(ids.workspace("session")) },
+		},
 		RUNNING,
 	);
 	await on.screen.findByText(/Session profile: settings managed by the server/);
+	await on.screen.findByText(/Raw TCP .*db.example:5432=10.0.0.3/);
 	assert.equal(document.querySelector("[data-gondolin-save]"), null);
 	assert.ok(document.querySelector("[data-gondolin-stop]"));
 	assert.deepEqual(on.errors, []);

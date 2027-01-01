@@ -3,6 +3,7 @@ import { it } from "node:test";
 import { sessionOf } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { DEFAULT_SETTINGS } from "../contract.ts";
+import { tcpHosts } from "../internal.ts";
 import { effective, readProfiles, sessionInput } from "../profiles.ts";
 import { replaceSettings } from "../store.ts";
 
@@ -58,4 +59,30 @@ it("pins creation defaults but never stores network grants or carries them throu
 	assert.equal(effective(DEFAULT_SETTINGS, profiles), DEFAULT_SETTINGS);
 	assert.throws(() => replaceSettings({ ...saved }, DEFAULT_SETTINGS, false), /server-managed/);
 	assert.throws(() => replaceSettings({ ...DEFAULT_SETTINGS }, saved, true), /server-managed/);
+});
+
+it("takes raw TCP only as exact, non-overlapping server mappings", () => {
+	const rule = "db.example:5432=10.0.0.3";
+	const text = (...tcpEndpoints: string[]) => JSON.stringify([{ ...row, tcpEndpoints }]);
+	const profiles = readProfiles(text(rule), projects);
+	const settings = effective({ ...DEFAULT_SETTINGS, profile }, profiles);
+	assert.deepEqual(tcpHosts(settings.tcpEndpoints ?? []), { "db.example:5432": "10.0.0.3:5432" });
+	assert.deepEqual(effective(settings, new Map()).tcpEndpoints, []);
+	assert.throws(
+		() => replaceSettings({ ...DEFAULT_SETTINGS }, { ...DEFAULT_SETTINGS, tcpEndpoints: [rule] }, false),
+		/only come from the server/,
+	);
+	for (const other of [
+		"db.example=10.0.0.3",
+		"db.example:5432=10.0.0.3:22",
+		"DB.example:5432=10.0.0.4",
+		"*.example:5432=10.0.0.3",
+		"127.0.0.1:5432=10.0.0.3",
+		"other:1=127.0.0.1",
+		"other:1=169.254.169.254",
+		"git.example:443=10.0.0.3",
+		"alias.example:443=10.0.0.2",
+	]) {
+		assert.throws(() => readProfiles(text(rule, other), projects), /invalid PI_ROAM_GONDOLIN_PROFILES/, other);
+	}
 });

@@ -111,6 +111,7 @@ export const GondolinStore = gondolinPlugin.local("store", {
 
 /** Check grants at the write, so even a stale agent edit cannot put back a service a person revoked. */
 export function replaceSettings(draft: SandboxSettings, next: SandboxSettings, agent: boolean, remote?: Remote): void {
+	if (next.tcpEndpoints !== undefined) throw forbidden("gondolin: TCP endpoints only come from the server");
 	if (draft.profile || (agent && next.profile)) throw forbidden("gondolin: server-managed session profile");
 	if (agent && JSON.stringify(draft.internalEndpoints ?? []) !== JSON.stringify(next.internalEndpoints ?? [])) {
 		throw forbidden("gondolin: only people may change private endpoints", {

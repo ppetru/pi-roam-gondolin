@@ -150,7 +150,7 @@ async function keep(
 	const runtime = await ctx.get(GondolinRuntime, {});
 	const store = await ctx.get(GondolinStore, {});
 	const vault = await ctx.get(Secrets, {});
-	if ("profile" in wanted || "imageBuildId" in wanted || "remoteId" in wanted)
+	if ("tcpEndpoints" in wanted || "profile" in wanted || "imageBuildId" in wanted || "remoteId" in wanted)
 		throw forbidden("gondolin: placement is not an editable setting");
 	const change = await runtime.check({ settings: wanted }, ctx);
 	const placement = {

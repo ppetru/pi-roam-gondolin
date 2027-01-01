@@ -67,6 +67,9 @@ export function SandboxSettingsPart({
 				</Text>
 			) : null}
 			{settings.profile ? <Text data-gondolin-profile>{t("profileManaged")}</Text> : null}
+			{settings.tcpEndpoints?.length ? (
+				<Text data-gondolin-tcp>{t("tcpProfile", settings.tcpEndpoints.join(", "))}</Text>
+			) : null}
 			<SandboxFields
 				disabled={!!settings.profile || edit === undefined || action.pending}
 				draft={shown}

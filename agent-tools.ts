@@ -107,6 +107,7 @@ const SandboxInfo = obj({
 				imageBuildId: ImageBuildId,
 				remoteId: RemoteId,
 				profile: ProfileBinding,
+				tcpEndpoints: InternalEndpoints,
 				internalEndpoints: InternalEndpoints,
 				memory: int(),
 				cpus: int(),
@@ -326,7 +327,7 @@ export function changed(
 		}
 	}
 	const defined = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
-	const { profile: _profile, remoteId: _remote, imageBuildId: _build, ...editable } = now;
+	const { tcpEndpoints: _tcp, profile: _profile, remoteId: _remote, imageBuildId: _build, ...editable } = now;
 	return {
 		...editable,
 		...defined,

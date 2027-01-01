@@ -2,6 +2,7 @@
 // allow-lists always come from the current deployment, never an old document or a browser request.
 import { arr, checkValue, int, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { DEFAULT_SETTINGS, HostPattern, ImageBuildId, InternalEndpoints, type SandboxSettings } from "./contract.ts";
+import { tcpHosts } from "./internal.ts";
 import { normalSettings } from "./settings.ts";
 
 const Profile = obj({
@@ -9,6 +10,7 @@ const Profile = obj({
 	imageBuildId: ImageBuildId,
 	allowedHosts: opt(arr(HostPattern, { max: 200 })),
 	internalEndpoints: InternalEndpoints,
+	tcpEndpoints: InternalEndpoints,
 	memory: opt(int({ min: 256, max: 65536 })),
 	cpus: opt(int({ min: 1, max: 64 })),
 	disk: opt(int({ min: 1, max: 1024 })),
@@ -32,6 +34,7 @@ export function readProfiles(text: string | undefined, projects: ReadonlySet<str
 				allowedHosts: row.allowedHosts ?? DEFAULT_SETTINGS.allowedHosts,
 				internalEndpoints: row.internalEndpoints ?? [],
 			});
+			tcpHosts(row.tcpEndpoints ?? [], internalEndpoints);
 			result.set(row.project, { ...row, allowedHosts, internalEndpoints: internalEndpoints ?? [] });
 		}
 		return result;
@@ -66,5 +69,6 @@ export function effective(settings: SandboxSettings, profiles: Profiles): Sandbo
 		...settings,
 		allowedHosts: profile?.allowedHosts ?? [],
 		internalEndpoints: profile?.internalEndpoints ?? [],
+		tcpEndpoints: profile?.tcpEndpoints ?? [],
 	};
 }

@@ -27,6 +27,7 @@ import type { Backend, Vmm } from "./backend.ts";
 import type { Mount, SandboxSettings, VmState } from "./contract.ts";
 import { ConnectionActivity } from "./frames.ts";
 import { localImage } from "./image.ts";
+import { tcpHosts } from "./internal.ts";
 import { policyOf, vmOptions } from "./network.ts";
 import { checkRemote, type Remote } from "./remote.ts";
 import { GUEST_DAEMON_FOLDER, GUEST_TMPFS } from "./settings.ts";
@@ -543,7 +544,7 @@ function networkOf(
 	gondolin: Gondolin,
 	settings: SandboxSettings,
 	values: Readonly<Record<string, string>>,
-): { readonly options: Pick<VMOptions, "httpHooks" | "env">; readonly sandbox: Record<string, never> } {
+): { readonly options: Pick<VMOptions, "httpHooks" | "env" | "tcp">; readonly sandbox: Record<string, never> } {
 	// Each secret: its placeholder in the guest's environment, its value swapped in only for its hosts' requests.
 	const secrets = Object.fromEntries(
 		settings.secrets.flatMap(({ name, hosts }) => {
@@ -557,6 +558,12 @@ function networkOf(
 		secrets,
 		settings.internalEndpoints,
 	);
+	if (settings.tcpEndpoints?.length) {
+		if (!settings.profile || settings.secrets.length)
+			throw new Error("gondolin: TCP grants require a server profile without secrets");
+		const hosts = tcpHosts(settings.tcpEndpoints, settings.internalEndpoints);
+		return { options: { httpHooks, env, tcp: { hosts } }, sandbox: {} };
+	}
 	return { options: { httpHooks, env }, sandbox: {} };
 }
 

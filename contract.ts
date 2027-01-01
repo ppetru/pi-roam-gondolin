@@ -106,6 +106,7 @@ export const DEFAULT_ALLOWED_HOSTS: readonly string[] = [
 export const ProfileBinding = opt(obj({ project: WorkspaceId, session: SessionId }));
 export const SandboxSettings = obj({
 	profile: ProfileBinding,
+	tcpEndpoints: InternalEndpoints,
 	remoteId: RemoteId,
 	imageBuildId: ImageBuildId,
 	mounts: arr(Mount, { max: 32 }),

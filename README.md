@@ -133,6 +133,25 @@ before that profile existed, nor does it affect manually created machines.
   migration. Restore the original placement to use it again. As with other sharing changes, stop work before
   changing access: stopping compute is not an instantaneous network firewall or a way to recall copied data.
 
+### Raw TCP for a project
+
+For a non-HTTP client such as `psql`, a server profile can also contain:
+
+```json
+{"project":"11111111-2222-4333-8444-555555555555","tcpEndpoints":["db.example:5432=10.0.0.3"]}
+```
+
+This is a **tunnel, not an HTTP exception**. The guest uses the exact DNS name and port. Gondolin's
+synthetic DNS and `tcp.hosts` send that connection to the fixed private IPv4 address on the same port,
+from the machine running the daemon. No wildcard, all-ports mapping, loopback or arbitrary upstream
+hostname. The list is limited to 32 entries. Don't overlap an HTTP pin at the same name or IP and port.
+
+Grant only a service where the **entire endpoint** is intended. Raw TCP bypasses HTTP filtering and
+secret replacement. The client must handle authentication and, where needed, verify the server's TLS
+certificate. Restrict permissions on the service itself. Never expose a database that trusts the daemon's
+IP, an administrative socket, an open proxy or a service with more authority than every user of the
+sandbox should have. The plugin does not supply database credentials or constrain SQL statements.
+
 ## Remote execution
 
 **Experimental, server-wide and off by default.** Use this on a separate Pi with a trusted compute host
@@ -325,7 +344,7 @@ guest, `~` being `/root`. Find sandboxes with `pi__things__workspace__things({ k
 (or every machine with `"pi__environments__machine"`) and move with `pi__sessions__session__configure({ location: {
 machine, folder } })`. That tool is one of the Session tools, which a place can leave out: without it, ask a person to
 change the session's location. Only the folders the sandbox links in are This
-device's; the network reaches only its allowed hosts, over HTTP(S). A secret is an environment variable holding a
+device's. Network access is HTTP(S) to allowed hosts plus any explicit project TCP grants. A secret is an environment variable holding a
 placeholder: use it as the value (`curl -H "Authorization: Bearer $GITHUB_TOKEN" …`), and it works for its hosts.
 
 The tools over sandboxes (code mode, `api("badlogic__gondolin__sandbox")`) come from a set, **Sandbox tools**
@@ -385,6 +404,8 @@ The guest runs pi-env's daemon for Linux, statically linked (Alpine has no glibc
 - Private service exceptions use Gondolin's `allowedInternalHosts` with internal blocking still on. Because that
   setting applies to all ports, an `isIpAllowed` callback also checks the exact endpoint. Only sandboxes with
   configured private services need this callback. The separate VM that prepares a new system disk gets no grants.
+- Server profiles can additionally provide exact raw TCP mappings. These bypass the HTTP rules. This plugin
+  does not combine them with sandbox secrets.
 - Secrets never enter the guest: only placeholders do. Their values stay in Pi's vault and in the server's memory for
   a VM's start.
 - A sandbox can't link in Pi's own data or state folders, or a folder holding them.
