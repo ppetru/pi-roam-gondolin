@@ -156,6 +156,18 @@ certificate. Restrict permissions on the service itself. Never expose a database
 IP, an administrative socket, an open proxy or a service with more authority than every user of the
 sandbox should have. The plugin does not supply database credentials or constrain SQL statements.
 
+## Limit running sandboxes
+
+Set `PI_ROAM_GONDOLIN_MAX_RUNNING=4` on the Pi server, for example, to admit at most four concurrent
+sandboxes in this plugin runtime. Unset means unlimited. Use a positive integer and restart Pi. Both
+manual and automatic sandboxes count, including starts in progress and VMs stopping. Opening another
+channel to a running sandbox does not use another slot. A full runtime refuses a new start; it does not
+queue work, evict anyone else's machine or lend it to the caller. Stop a sandbox or wait for idle shutdown
+before trying again. As with other first-start failures, keep a copy of unsent drafts and files.
+
+This limits VM starts, not saved sessions, CPU, memory, disk usage or the total across controllers. Keep
+host resource limits, storage quotas and daemon cleanup independent of Pi.
+
 ## Remote execution
 
 **Experimental, server-wide and off by default.** Use this on a separate Pi with a trusted compute host

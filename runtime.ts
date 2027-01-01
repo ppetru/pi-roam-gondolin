@@ -46,7 +46,7 @@ import { gondolinPlugin } from "./plugin.ts";
 import { effective, type Profiles } from "./profiles.ts";
 import { type OpenChannel, Relay, type Ticketed } from "./relay.ts";
 import { remoteOf } from "./remote.ts";
-import { Sandboxes, type StartSpec } from "./sandboxes.ts";
+import { CAPACITY, maxRunning, Sandboxes, type StartSpec } from "./sandboxes.ts";
 import { checkedMounts, normalSettings } from "./settings.ts";
 import { GondolinStore, settingsOf } from "./store.ts";
 
@@ -119,6 +119,7 @@ const ProfileScope = gondolinPlugin.local("profile-scope", {
 
 /** Serves `GondolinRuntime` and `SandboxHolder` on `host`. */
 export function serveRuntime(host: FacetHost<PiRoamPrincipal>, profiles: Profiles): void {
+	const limit = maxRunning(process.env.PI_ROAM_GONDOLIN_MAX_RUNNING);
 	host.serve(ProfileScope, ({ machine, session, project }, self) => {
 		const caller = { kind: "agent", session } as const;
 		const place = self.get(Workspace, { workspace: session });
@@ -213,6 +214,7 @@ export function serveRuntime(host: FacetHost<PiRoamPrincipal>, profiles: Profile
 					root: root(),
 					backend: () => backendOf(THIS_HOST),
 					remote: remoteOf(),
+					maxRunning: limit,
 					image,
 					daemonFolder: () =>
 						stagedDaemon(
@@ -394,6 +396,7 @@ export function problemOf(error: unknown): Problem {
 
 /** The plain words for a failure whose own words are `text`. */
 function messageOf(text: string): MessageData {
+	if (text === CAPACITY) return messages.message("capacity");
 	if (/dev\/kvm|kvm group/i.test(text)) return messages.message("noKvm");
 	if (/brew install qemu|qemu-system|QEMU binary/i.test(text)) return messages.message("noQemu");
 	if (/Hypervisor|entitlement|krun runner/i.test(text)) return messages.message("noBackend");

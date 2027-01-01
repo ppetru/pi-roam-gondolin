@@ -55,6 +55,8 @@ export type StartSpec = {
 export type SandboxesOptions = {
 	readonly gondolin: Gondolin;
 	readonly remote?: Remote | undefined;
+	/** Count starting and stopping guests too. No eviction or implicit sharing. */
+	readonly maxRunning?: number | undefined;
 	/** The plugin's data folder on This device: each sandbox's folder (its system disk) is below it. */
 	readonly root: string;
 	/** The VM backend for this machine (`backend.ts`): refused at a start while it says what is missing. */
@@ -71,6 +73,16 @@ export type SandboxesOptions = {
 	/** How often idleness is checked, ms. */
 	readonly idleCheckMs?: number;
 };
+
+export const CAPACITY = "gondolin: sandbox capacity reached";
+
+/** A missing limit preserves normal behavior. Never silently disable a malformed bound. */
+export function maxRunning(value: string | undefined): number | undefined {
+	if (value === undefined) return undefined;
+	if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value)))
+		throw new Error("gondolin: PI_ROAM_GONDOLIN_MAX_RUNNING must be a positive integer");
+	return Number(value);
+}
 
 /** The daemon's path in the guest. */
 export const GUEST_DAEMON = `${GUEST_DAEMON_FOLDER}/pi-env`;
@@ -259,6 +271,17 @@ export class Sandboxes {
 			const stopped = this.#stopped.get(sandbox);
 			if (there === undefined) break;
 			await stopped;
+		}
+		// No await between checking the limit and inserting the reservation. Starts of the same
+		// sandbox have already joined above. A stop releases its slot only after closing the VM.
+		if (this.#options.maxRunning !== undefined && this.#running.size >= this.#options.maxRunning) {
+			const error = new Error(CAPACITY);
+			this.#options.onState(sandbox, {
+				phase: "stopped",
+				since: this.#now(),
+				problem: this.#options.problemOf(error),
+			});
+			throw error;
 		}
 		const running: Running = {
 			life: new AbortController(),

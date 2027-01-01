@@ -4,6 +4,7 @@ import { gondolinPlugin } from "./plugin.ts";
 
 export const messages = gondolinPlugin.messages({
 	en: {
+		capacity: "All sandbox slots are in use. Try again when a sandbox stops.",
 		tcpProfile: (hosts: string) => `Raw TCP (no HTTP filtering or secret substitution): ${hosts}`,
 		profileManaged: "Session profile: settings managed by the server.",
 		noSandboxUpload: "The sandbox is not ready to receive files.",
@@ -133,6 +134,7 @@ export const messages = gondolinPlugin.messages({
 		toolMake: "Make sandboxes",
 	},
 	de: {
+		capacity: "Alle Sandbox-Plätze sind belegt. Versuche es erneut, sobald eine Sandbox stoppt.",
 		tcpProfile: (hosts: string) => `Direktes TCP (ohne HTTP-Filter oder Ersetzung von Geheimnissen): ${hosts}`,
 		profileManaged: "Sitzungsprofil: Einstellungen werden vom Server verwaltet.",
 		noSandboxUpload: "Die Sandbox kann noch keine Dateien empfangen.",
