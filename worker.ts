@@ -12,6 +12,7 @@ import {
 	openProcess,
 	RemoteExecutionEnv,
 	remoteUploadsDir,
+	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
 import { MachineEnvs } from "@earendil-works/pi-roam/v1/worker/environments";
 import { switchedTools, switchesTools, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -23,11 +24,13 @@ import { gondolinPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
 	thingHarness(self, Sandbox);
-	switchedTools(self, SandboxToolsKind, sandboxTools, SANDBOXES);
-	// The set's own make, config and switch, in the same namespace: no line more in every request.
+	// Read the trusted session from the worker, as the bundled terminal tools do.
+	contribute(host, gondolinPlugin.id("agent"), (part) =>
+		switchedTools(part, SandboxToolsKind, sandboxTools(part.registry(WorkerRuntime).value.session), SANDBOXES),
+	);
+	// Stable Roam gives the switches their own namespace.
 	switchesTools(self, SandboxToolsKind, {
-		namespace: SANDBOXES,
-		makes: "a sandbox",
+		description: "Sandbox tool switches: which Gondolin tools the agents at and below their place get.",
 		names: SANDBOX_SWITCHES,
 		seed: "Sandbox tools",
 	});

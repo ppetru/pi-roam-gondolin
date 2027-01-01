@@ -17,6 +17,7 @@ import {
 	nul,
 	obj,
 	opt,
+	type SessionId,
 	str,
 	union,
 	Workspace,
@@ -30,7 +31,6 @@ import {
 	getThingWith,
 	MAKER_NOTE,
 	makeAsAgents,
-	type SessionObjects,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
@@ -146,12 +146,12 @@ export const SANDBOXES = {
 };
 
 /** The agents' tools over sandboxes. */
-export function sandboxTools({ here }: SessionObjects): readonly CodeModeTool[] {
-	return [start(), stop(), restart(), reset(), tryIt(), config(), configure(), make(here)];
+export function sandboxTools(session: SessionId): readonly CodeModeTool[] {
+	return [start(), stop(), restart(), reset(), tryIt(), config(), configure(), make(session)];
 }
 
 /** `make`: a sandbox at a place, with the settings given and the defaults for the rest, without secrets. */
-function make(here: SessionObjects["here"]) {
+function make(session: SessionId) {
 	return defineTool({
 		name: agentTool(Sandbox.name, "make"),
 		description:
@@ -165,7 +165,14 @@ function make(here: SessionObjects["here"]) {
 			const settings: SettingsChange = { ...DEFAULT_SETTINGS, ...given, secrets: [] };
 			return answered({
 				sandbox: await chord(
-					(ctx) => makeAsAgents(here, workspace, Sandbox, { name, input: { settings } }, ctx),
+					async (ctx) =>
+						makeAsAgents(
+							await ctx.get(Workspace, { workspace: session }),
+							workspace,
+							Sandbox,
+							{ name, input: { settings } },
+							ctx,
+						),
 					context,
 				),
 			});

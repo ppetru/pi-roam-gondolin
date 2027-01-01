@@ -385,7 +385,9 @@ placeholder: use it as the value (`curl -H "Authorization: Bearer $GITHUB_TOKEN"
 The tools over sandboxes (code mode, `api("badlogic__gondolin__sandbox")`) come from a set, **Sandbox tools**
 (`badlogic.gondolin.tools`): one at Global with every tool on. Settings → Things → Agent tools → Sandbox tools switches
 single ones off for a place and everything below it (Override here), or takes them out (Disable here). A closed place
-(Inherit things off) has none until somebody lets the set in or makes one there. Working in a sandbox never depends on it.
+(Inherit things off) has no sandbox operations until somebody lets the set in or makes one there. Stable Roam
+still offers the set's own `badlogic__gondolin__tools` controls when no set is held. Making the first set needs
+Admin. To withhold these controls too, supply a set with `manage` off. Working in a sandbox never depends on it.
 
 With the tools, what agents may do with a sandbox is its two ticks for them, both at Admin (an elevation): agents that
 only work in a sandbox neither read nor change it, nor disable, move or delete it.

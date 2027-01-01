@@ -1,6 +1,6 @@
 // The sandbox tools (`contract.ts`): the set a session's agents get the tools over sandboxes from, on a faux model
-// (`testHarness`). The seeded one gives every tool under its old name, in one line of every request; one switched off is
-// gone; in a closed place none is there, and one put there brings them back. A sandbox itself is deleted, moved and
+// (`testHarness`). The seeded one gives every tool under its old name, with one line per namespace; one switched off is
+// gone; only the switch controls remain when no set is held. A sandbox itself is deleted, moved and
 // disabled by agents only as Admin, as they make one.
 
 import assert from "node:assert/strict";
@@ -114,15 +114,16 @@ async function holds(count: number): Promise<void> {
 const agents = (): Party => ({ kind: "agent", session: sessionOf(h.workspace) });
 
 describe("the sandbox tools", () => {
-	it("give every tool under the name it had, in one line of every request", async () => {
+	it("give each original tool name and one description per stable Roam namespace", async () => {
 		assert.deepEqual(await toolsNow(), [...NAMES, ...OWN]);
 		const lines = h
 			.sections()
 			.get("codemode")!
 			.split("\n")
 			.filter((line) => line.includes("badlogic__gondolin__"));
-		assert.equal(lines.length, 1, lines.join("\n"));
-		assert.ok(lines[0]!.includes(SANDBOXES.description), lines[0]);
+		assert.equal(lines.length, 2, lines.join("\n"));
+		assert.ok(lines.some((line) => line.includes(`badlogic__gondolin__sandbox: ${SANDBOXES.description}`)));
+		assert.ok(lines.some((line) => line.includes("badlogic__gondolin__tools: Sandbox tool switches:")));
 	});
 
 	it("lack a tool switched off, and only that one", async () => {
@@ -139,7 +140,7 @@ describe("the sandbox tools", () => {
 		await h.held(seeded, ({ ref }) => !off(ref), within("make on", context));
 	});
 
-	it("are none in a closed place, until a set is put there", async () => {
+	it("expose no sandbox operations in a closed place and respect manage when a set is put there", async () => {
 		await asOwner(async (ctx) => {
 			const here = await ctx.get(Workspace, { workspace: h.workspace });
 			await here.setShowsThings!({ shown: false }, ctx);
@@ -151,7 +152,11 @@ describe("the sandbox tools", () => {
 				if (!kind.startsWith("badlogic.")) await here.hideThing!({ thing, shown: true }, ctx);
 		});
 		await holds(0);
-		assert.deepEqual(await toolsNow(), []);
+		// Stable Roam keeps the set controls available to create the first set, still requiring Admin.
+		assert.deepEqual(await toolsNow(), OWN);
+		const denied = await script("return await tools.badlogic__gondolin__tools__make({});");
+		assert.match(String(denied.error), /admin/i);
+		assert.deepEqual(await toolsNow(), OWN);
 		await store.make(
 			{
 				workspace: h.workspace,
@@ -173,7 +178,9 @@ it("a sandbox is Admin's to delete for an agent, as it is to make", async () => 
 		context,
 	)) as unknown as ThingId;
 	const remove = () => script(`return await tools.pi__things__workspace__remove({ thing: ${JSON.stringify(box)} });`);
-	assert.match(String((await remove()).error), /needs Admin of agents/);
+	const denied = await remove();
+	assert.match(String(denied.error), /asks admin in|needs Admin of agents/);
+	assert.equal(denied.removed, undefined);
 	await store.setRole({ workspace: h.workspace, party: agents(), role: "admin", source: by, by }, context);
 	assert.deepEqual(await remove(), { removed: true });
 });
