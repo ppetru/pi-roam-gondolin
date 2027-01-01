@@ -19,13 +19,14 @@
 // A channel is pi-env's daemon (`pi-env serve --token <hex>`), linked in read-only at `/opt/pi-roam`, run with
 // `vm.exec` and its stdin and stdout as the channel's bytes.
 
-import { lstat, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type ExecProcess, spawnNativeConnection, type VM, type VMOptions } from "@earendil-works/gondolin";
 import type { Transport, TransportEvents } from "@earendil-works/pi-roam/v1/server";
 import type { Backend, Vmm } from "./backend.ts";
 import type { Mount, SandboxSettings, VmState } from "./contract.ts";
 import { ConnectionActivity } from "./frames.ts";
+import { remoteHome } from "./home-policy.ts";
 import { privateHome } from "./home-provider.ts";
 import { localImage } from "./image.ts";
 import { tcpHosts } from "./internal.ts";
@@ -242,7 +243,7 @@ export class Sandboxes {
 	async initialize(sandbox: string): Promise<void> {
 		const dir = this.#folder(sandbox);
 		await mkdir(dir, { recursive: true, mode: 0o700 });
-		await mkdir(join(dir, "home"), { mode: 0o700 });
+		await remoteHome(join(dir, "home"), this.#options.remote?.homePolicy, "init");
 	}
 
 	/** Stops sandbox `sandbox`'s VM and removes its folder (it is gone). Safe to repeat. */
@@ -385,7 +386,7 @@ export class Sandboxes {
 		let disconnected = false;
 		if (remote) {
 			const home = join(this.#folder(sandbox), "home");
-			if (!(await lstat(home)).isDirectory()) throw new Error("gondolin: restore the remote home before starting");
+			await remoteHome(home, remote.homePolicy, "check");
 			const provider = new gondolin.RealFSProvider(home);
 			hooks = privateHome(provider, running.life.signal);
 			vfsMounts["/root"] = provider;

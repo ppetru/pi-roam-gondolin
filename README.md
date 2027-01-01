@@ -262,6 +262,26 @@ operations incur round trips and don't have all the semantics of a local disk; p
 for intensive builds. This is not a hardened multi-tenant offering. Test recovery and your workload before
 using real data.
 
+### Remote home policy
+
+For filesystems that need per-directory provisioning, the operator can set `"homePolicy":"/absolute/path/to/program"`
+in `PI_ROAM_GONDOLIN_REMOTE`. This is a trusted executable **on the Pi server**, run as the server user with
+no shell, an empty supplied environment, working directory `/`, and two arguments:
+
+- `init <absolute-home-path>` after creating an empty private directory on make or explicit reset.
+  For example, assign a unique inheritable filesystem project ID under a default project quota.
+- `check <absolute-home-path>` before mounting the home on **every boot**, including after restore.
+  Validate the volume, assignment and inheritance. Refuse missing or partial setup. Don't repair a
+  nonempty directory by changing the top-level ID: existing files might not count toward the limit.
+
+Exit zero to proceed. A missing executable, failure or five-second timeout blocks the operation. Use
+absolute paths for dependencies; don't read code from the guest, take input from it or require elevated
+privileges. Keep output small (8 KiB limit). A failed check is not a request to reset or delete the home.
+
+Omitting `homePolicy` keeps the original behavior. Deployments requiring limits must enforce this setting,
+check quota enforcement and aggregate capacity before starting Pi, and preserve filesystem metadata in
+backups. The plugin itself doesn't enforce byte limits or protect against an untrusted server operator.
+
 ### Git in a remote home
 
 A non-root controller couldn't write Git objects through the remote SDK 0.15 adapter. Git creates

@@ -6,6 +6,7 @@ import { it } from "node:test";
 import * as gondolin from "@earendil-works/gondolin";
 import { changed } from "../agent-tools.ts";
 import { DEFAULT_SETTINGS } from "../contract.ts";
+import { remoteHome } from "../home-policy.ts";
 import { checkRemote, type Remote, remoteOf } from "../remote.ts";
 import { type Gondolin, Sandboxes } from "../sandboxes.ts";
 import { replaceSettings } from "../store.ts";
@@ -32,6 +33,10 @@ it("takes a remote launcher only from explicit, complete server configuration", 
 		{ vmm: "other" },
 		{ command: "ssh host" },
 		{ command: [] },
+		{ homePolicy: null },
+		{ homePolicy: "relative" },
+		{ homePolicy: ["/bin/true"] },
+		{ homePolicy: "/bad\0path" },
 		{ command: [null] },
 		{ images: ["/dir"] },
 		{ images: ["name:latest"] },
@@ -195,3 +200,41 @@ it("keeps remote writeback alive through sync but rejects new opens on revocatio
 		await assert.rejects(provider!.open("/last", "r"), { name: "AbortError" });
 	}
 });
+
+it(
+	"runs the configured policy before use, not a guest command, and never initializes at check",
+	{ skip: process.platform !== "linux" },
+	async (t) => {
+		const root = await mkdtemp(join(tmpdir(), "remote-policy-"));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		const home = join(root, "home with spaces");
+		const program = join(root, "policy");
+		const policy = remoteOf({
+			PI_ROAM_GONDOLIN_REMOTE: JSON.stringify({ ...remote, homePolicy: program }),
+		})!.homePolicy;
+		await writeFile(
+			program,
+			`#!/bin/sh
+set -eu
+[ "$PWD" = / ] && [ -d "$2" ] && [ "$#" = 2 ] || exit 1
+case "$1" in
+ init) echo ok > "$2/../configured";;
+ check) test -f "$2/../configured" || { echo private >&2; exit 1; };;
+ *) exit 1;;
+esac
+`,
+			{ mode: 0o700 },
+		);
+		await assert.rejects(remoteHome(home, policy, "check"), { code: "ENOENT" });
+		await remoteHome(home, policy, "init");
+		await remoteHome(home, policy, "check");
+		await rm(join(root, "configured"));
+		await assert.rejects(remoteHome(home, policy, "init"), { code: "EEXIST" });
+		await assert.rejects(remoteHome(home, policy, "check"), {
+			message: "gondolin: remote home policy failed (check)",
+		});
+		await rm(program);
+		await assert.rejects(remoteHome(join(root, "other"), policy, "init"), /home policy failed/);
+		await assert.rejects(stat(join(root, "other")), { code: "ENOENT" });
+	},
+);
