@@ -49,16 +49,14 @@ launch failures, simultaneous opens, archive/restore and session deletion. Not a
 This fork does **not** bundle a Nix image.
 
 **Compatibility:** the plugin ID is the same as upstream's. Use one or the other, not both. Try this on a
-separate Pi first; changing back with fork-specific settings has not been tested. Roam 1.12 worked for
-sandbox commands and uploads in testing, not the agent tools for managing sandboxes. As in
-[the upstream base](https://github.com/badlogic/pi-roam-gondolin/commit/3bc1e0f630141f14e9def3556a9c915593d2001e),
-the locked Roam 1.11 development dependency predates the tool-switch API used by the worker: the full type
-check and sandbox-tool tests are not green with that lockfile.
+separate Pi first; changing back with fork-specific settings has not been tested. This fork uses the
+stable tool-switch API. Plugin checks and non-VM tests passed with Roam 1.11 and 1.12. Type checking and
+component tests use the locked 1.11 development tools; the 1.12 test page API is different. Recheck tool
+registration and permissions before upgrading to a newer Roam API.
 
 ## Install
 
-The agent tools for managing sandboxes need Pi Roam 1.13 or newer (`@earendil-works/pi-roam` on npm). On 1.12 sandboxes work, but agents get none of the tools
-over them. Into a running Pi: **Add plugin** on the Plugins page with this repository's address
+Into a running Pi: **Add plugin** on the Plugins page with this repository's address
 (`https://github.com/ppetru/pi-roam-gondolin`), or from a terminal on the Pi's machine:
 
 ```sh
