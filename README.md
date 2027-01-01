@@ -35,6 +35,9 @@ one out of the project stops its VM rather than transferring that access.
 address and port, with permissions enforced by the service. In testing a read-only PostgreSQL role could
 run an aggregate query but not delete rows. Another project could not reach the database.
 
+**[Capacity limit](#limit-running-sandboxes).** Put an optional ceiling on running sandboxes, including
+those starting up. Refuse new starts rather than interrupting an active session.
+
 **Status:** tested on Linux x86_64 KVM with the default image and a custom build containing Nix. The tests
 covered private HTTP access and revocation, restarting with a missing build, recovery after restoring the image and
 reset. The remote test used SSH over loopback with KVM denied to the Pi server. Files and uploads survived
@@ -422,8 +425,10 @@ The guest runs pi-env's daemon for Linux, statically linked (Alpine has no glibc
   configured private services need this callback. The separate VM that prepares a new system disk gets no grants.
 - Server profiles can additionally provide exact raw TCP mappings. These bypass the HTTP rules. This plugin
   does not combine them with sandbox secrets.
-- Secrets never enter the guest: only placeholders do. Their values stay in Pi's vault and in the server's memory for
-  a VM's start.
+- Sandbox secrets are placeholders in the guest environment. The server, VM host and destination service must be
+  trusted with the values. A placeholder still confers authority; a service that echoes a header could reveal it.
+  A test with a synthetic bearer token reached the pinned HTTP service with the right header. Another port was
+  denied and a redirect to a different hostname did not carry that token. Use HTTPS for real credentials.
 - A sandbox can't link in Pi's own data or state folders, or a folder holding them.
 
 ## Limits
