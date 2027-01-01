@@ -31,6 +31,10 @@ chosen. A new conversation branch within an existing session shares that session
 and let the server set network access for all profiled sessions in a project. No per-session setup. Moving
 one out of the project stops its VM rather than transferring that access.
 
+**[Private TCP services](#raw-tcp-for-a-project).** Let a normal client like `psql` reach one approved
+address and port, with permissions enforced by the service. In testing a read-only PostgreSQL role could
+run an aggregate query but not delete rows. Another project could not reach the database.
+
 **Status:** tested on Linux x86_64 KVM with the default image and a custom build containing Nix. The tests
 covered private HTTP access and revocation, restarting with a missing build, recovery after restoring the image and
 reset. The remote test used SSH over loopback with KVM denied to the Pi server. Files and uploads survived
