@@ -24,6 +24,9 @@ access. Each start uses a fresh system disk; `/root` and uploads stay on Pi. Loc
 disk behavior. The two modes are not interchangeable for a saved sandbox.
 On a planned stop, the private home now stays open for guest writeback during `sync`.
 
+**[Remote home policy](#remote-home-policy)** lets operators assign filesystem quotas before the first guest
+write and refuse to boot a home whose storage policy is missing or incomplete.
+
 **[Automatic session sandboxes](#automatic-session-sandboxes).** Opt projects in on the server. Open a normal
 session for an independent machine, come back to the same session for its files. No machine needs to be
 chosen. A new conversation branch within an existing session shares that session's sandbox.
