@@ -34,6 +34,9 @@ one out of the project stops its VM rather than transferring that access.
 **[Managed remote images](#updating-remote-images).** Opt a project into changing the base image on
 fresh boots of its remote session VMs. Keep their files and the original pin; don't rebase persistent local disks.
 
+**[Work and scratch](#work-and-scratch-folders).** Start in a persistent work folder and put temporary
+files and common tool caches on the disposable guest disk. Optional on remote project profiles.
+
 **[Private TCP services](#raw-tcp-for-a-project).** Let a normal client like `psql` reach one approved
 address and port, with permissions enforced by the service. In testing a read-only PostgreSQL role could
 run an aggregate query but not delete rows. Another project could not reach the database.
@@ -43,9 +46,10 @@ those starting up. Refuse new starts rather than interrupting an active session.
 
 **Status:** tested on Linux x86_64 KVM with the default image and a custom build containing Nix. The tests
 covered private HTTP access and revocation, restarting with a missing build, recovery after restoring the image and
-reset. The remote test used SSH over loopback with KVM denied to the Pi server. Files and uploads survived
+reset. Remote tests used SSH with KVM denied to the Pi server. Files and uploads survived
 both a daemon failure during a write and a controller restart. Stock Coding tests covered first attachments after transient
-launch failures, simultaneous opens, archive/restore and session deletion. Not a physical two-host benchmark.
+launch failures, simultaneous opens, archive/restore and session deletion. A two-host trial also switched a remote session from the stock image to a Nix build and back, retaining
+its working files and upload while a second session stayed pinned.
 This fork does **not** bundle a Nix image.
 
 **Compatibility:** the plugin ID is the same as upstream's. Use one or the other, not both. Try this on a
