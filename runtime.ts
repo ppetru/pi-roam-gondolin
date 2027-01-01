@@ -186,7 +186,11 @@ export function serveRuntime(host: FacetHost<PiRoamPrincipal>, profiles: Profile
 					})
 					.finally(() => scope.release());
 			};
-			return { ...start, guard };
+			return {
+				...start,
+				guard,
+				workLayout: settings.remoteId !== undefined && profiles.get(profile.project)?.workLayout === true,
+			};
 		};
 		const image = new SandboxImage({
 			builder: gondolin,

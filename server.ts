@@ -25,7 +25,7 @@ export default defineFacet((host) => {
 	serveStore(host);
 	const projects = managedProjects(process.env.PI_ROAM_GONDOLIN_PROJECTS);
 	const profiles = readProfiles(process.env.PI_ROAM_GONDOLIN_PROFILES, projects, remoteOf());
-	serveSessionSandboxes(host, projects);
+	serveSessionSandboxes(host, projects, profiles);
 	serveRuntime(host, profiles);
 	serveSandbox(host, profiles);
 	serveTargets(host);

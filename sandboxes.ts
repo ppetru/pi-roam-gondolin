@@ -47,6 +47,7 @@ export type StartSpec = {
 	readonly mounts: readonly Mount[];
 	readonly secrets: Readonly<Record<string, string>>;
 	readonly label: string;
+	readonly workLayout?: boolean;
 	/** Establish the boot's authority before launch; call stop if it goes away. */
 	readonly guard?: (signal: AbortSignal, stop: () => void) => Promise<void>;
 };
@@ -95,6 +96,17 @@ const DAEMON_ENV = {
 	SHELL: "/bin/bash",
 	LANG: "C.UTF-8",
 	PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+};
+
+// Only caches and temporary files: no package registries, credentials or user configuration.
+const SCRATCH_ENV = {
+	TMPDIR: "/scratch/tmp",
+	XDG_CACHE_HOME: "/scratch/cache",
+	UV_CACHE_DIR: "/scratch/cache/uv",
+	npm_config_cache: "/scratch/cache/npm",
+	pnpm_config_store_dir: "/scratch/cache/pnpm",
+	GOCACHE: "/scratch/cache/go-build",
+	GOMODCACHE: "/scratch/cache/go-mod",
 };
 
 /** How long a closed channel's daemon may take to exit before it is killed, ms. */
@@ -340,12 +352,21 @@ export class Sandboxes {
 		return { vmm: backend.vmm, imagePath: local ?? disk.image, rootDiskPath: disk.path, rootDiskFormat: "qcow2" };
 	}
 
-	async #start(sandbox: string, { settings, mounts, secrets, label }: StartSpec, running: Running): Promise<VM> {
+	async #start(
+		sandbox: string,
+		{ settings, mounts, secrets, label, workLayout }: StartSpec,
+		running: Running,
+	): Promise<VM> {
 		const { gondolin, remote } = this.#options;
 		checkRemote(remote, { ...settings, mounts: [...mounts] });
 		const backend = remote ? { vmm: remote.vmm } : await this.#local(sandbox, settings);
 		const daemonFolder = await this.#options.daemonFolder();
 		const network = networkOf(gondolin, settings, secrets);
+		if (workLayout) {
+			if (!remote || !settings.profile || settings.secrets.length || mounts.length)
+				throw new Error("gondolin: work layout requires a managed remote sandbox without secrets or mounts");
+			network.options.env = SCRATCH_ENV;
+		}
 		const vfsMounts: NonNullable<NonNullable<VMOptions["vfs"]>["mounts"]> = {
 			[GUEST_DAEMON_FOLDER]: new gondolin.ReadonlyProvider(new gondolin.RealFSProvider(daemonFolder)),
 		};
@@ -394,6 +415,17 @@ export class Sandboxes {
 		);
 		try {
 			await vm.start();
+			if (workLayout) {
+				// Only inside the guest. Never follow names in the writable home on the server.
+				const setup = await vm.exec([
+					"/bin/sh",
+					"-ec",
+					'test ! -L /root/work; exec /bin/mkdir -p /root/work "$@"',
+					"work-layout",
+					...Object.values(SCRATCH_ENV),
+				]);
+				if (setup.exitCode !== 0) throw new Error("gondolin: cannot prepare work and scratch folders");
+			}
 			if (disconnected) throw new Error("gondolin: remote connection ended during startup");
 			booted = true;
 		} catch (error) {

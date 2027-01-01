@@ -141,6 +141,19 @@ before that profile existed, nor does it affect manually created machines.
   migration. Restore the original placement to use it again. As with other sharing changes, stop work before
   changing access: stopping compute is not an instantaneous network firewall or a way to recall copied data.
 
+### Work and scratch folders
+
+Set `"workLayout":true` in a **remote** profile to start new sessions in `/root/work`. It lives in the
+same persistent home as uploads; no extra mount. The plugin does not change an existing agent's location.
+On each boot the plugin makes the work and scratch directories in the guest with `/bin/mkdir -p`. If
+`/root/work` is a symlink, startup fails instead of silently redirecting saved work. Use a
+trusted image with `/scratch` on the disposable root disk, not a memory filesystem or symlink.
+
+The VM environment sets `TMPDIR` to `/scratch/tmp`, `XDG_CACHE_HOME` to `/scratch/cache`, and cache paths
+for uv, npm, pnpm and Go under that cache. Tools can override or ignore these defaults. Keep source,
+lockfiles and unpublished work in `/root/work`: **nothing in `/scratch` survives a stop**. To reuse an
+environment after a restart, keep its recipe in the home. This does not auto-run project startup files.
+
 ### Updating remote images
 
 To roll out a build to **existing and new** automatic remote sandboxes bound to one profile, set

@@ -10,6 +10,7 @@ const Profile = obj({
 	project: str({ min: 1, max: 200, pattern: "^[a-zA-Z0-9_-]+$" }),
 	imageBuildId: ImageBuildId,
 	followImage: opt(bool()),
+	workLayout: opt(bool()),
 	allowedHosts: opt(arr(HostPattern, { max: 200 })),
 	internalEndpoints: InternalEndpoints,
 	tcpEndpoints: InternalEndpoints,
@@ -30,6 +31,7 @@ export function readProfiles(text: string | undefined, projects: ReadonlySet<str
 		if (checkValue(Profiles, rows)) throw new Error();
 		for (const row of rows) {
 			if (!projects.has(row.project) || result.has(row.project)) throw new Error();
+			if (row.workLayout && !remote) throw new Error();
 			// Only remote roots are disposable. Require an explicit pin, never a tag or the first remote default.
 			if (row.followImage && (!row.imageBuildId || !remote?.images.includes(row.imageBuildId))) throw new Error();
 			const { allowedHosts, internalEndpoints } = normalSettings({

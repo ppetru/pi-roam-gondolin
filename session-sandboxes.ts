@@ -30,6 +30,7 @@ import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions
 import { DEFAULT_SETTINGS, Sandbox } from "./contract.ts";
 import { SessionSandboxPolicy } from "./own.ts";
 import { gondolinPlugin } from "./plugin.ts";
+import type { Profiles } from "./profiles.ts";
 
 /** Exact, direct parent workspace IDs only. Never match a name, prefix, or inherited template. */
 export function managedProjects(text: string | undefined): ReadonlySet<string> {
@@ -51,7 +52,11 @@ export function managed(projects: ReadonlySet<string>, place: Place): boolean {
 }
 
 /** A browser can learn whether to wait for Files. It cannot request a sandbox or supply its settings. */
-export function serveSessionSandboxes(host: FacetHost<PiRoamPrincipal>, projects: ReadonlySet<string>) {
+export function serveSessionSandboxes(
+	host: FacetHost<PiRoamPrincipal>,
+	projects: ReadonlySet<string>,
+	profiles: Profiles,
+) {
 	const yes = allow({});
 	const no = deny("gondolin: not a session reader");
 	host.serve(
@@ -76,7 +81,7 @@ export function serveSessionSandboxes(host: FacetHost<PiRoamPrincipal>, projects
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(WorkerRunnerWraps, (inner) => ({
 			async start(address, context) {
-				await runtime.value.host.root((ctx) => assign(address.params.session, projects, ctx), context);
+				await runtime.value.host.root((ctx) => assign(address.params.session, projects, profiles, ctx), context);
 				return inner.start(address, context);
 			},
 			stop: (session) => inner.stop(session),
@@ -117,7 +122,12 @@ export function checkMachines(grants: Readonly<Record<string, Grant>>, target: s
 
 /** Bind before the worker starts, not from an HTTP endpoint. Only Roam's own session address selects the key.
  * Nothing from a user's machine, editor, parent settings or another session is copied into this sandbox. */
-async function assign(session: SessionId, projects: ReadonlySet<string>, ctx: Ctx<PiRoamPrincipal>) {
+async function assign(
+	session: SessionId,
+	projects: ReadonlySet<string>,
+	profiles: Profiles,
+	ctx: Ctx<PiRoamPrincipal>,
+) {
 	const workspace = session;
 	const ws = await ctx.get(Workspace, { workspace });
 	const parent = ws.info.value.parent;
@@ -160,12 +170,13 @@ async function assign(session: SessionId, projects: ReadonlySet<string>, ctx: Ct
 	if (!edit) throw new Error("gondolin: cannot configure agent");
 	// Placing the folder connects to the VM. Retry a transient launch failure here, before
 	// starting the worker, never by replaying a command, submission or upload.
+	const folder = parent && profiles.get(parent)?.workLayout ? "/root/work" : "/root";
 	const retryDelays = [500, 2000];
 	for (let attempt = 0; ; attempt++) {
 		check(true);
 		if (agent.location.value !== null) throw new Error("gondolin: session location changed during setup");
 		try {
-			await edit.moveLocation({ location: { machine: made.thing, folder: "/root" } }, ctx);
+			await edit.moveLocation({ location: { machine: made.thing, folder } }, ctx);
 			break;
 		} catch (error) {
 			const ms = retryDelays[attempt];

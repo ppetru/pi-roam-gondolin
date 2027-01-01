@@ -118,3 +118,12 @@ it("tracks only an explicitly approved remote profile build and keeps the origin
 	assert.throws(() => checkRemote(remote, effective(saved, pinned)), /not approved/);
 	assert.equal(saved.imageBuildId, row.imageBuildId);
 });
+
+it("enables the fixed work layout only on a remote profile", () => {
+	const remote: Remote = { id: "compute", command: ["launcher"], vmm: "krun", images: [row.imageBuildId] };
+	const text = (workLayout: unknown) => JSON.stringify([{ ...row, workLayout }]);
+	assert.throws(() => readProfiles(text(true), projects));
+	assert.throws(() => readProfiles(text("/tmp"), projects, remote));
+	assert.equal(readProfiles(text(true), projects, remote).get(project)?.workLayout, true);
+	assert.equal(readProfiles(text(undefined), projects, remote).get(project)?.workLayout, undefined);
+});
