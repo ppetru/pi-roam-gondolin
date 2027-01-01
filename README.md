@@ -122,7 +122,38 @@ folder in the sandbox twice; a secret named like the guest's own variables (`HOM
 
 ## The image
 
-One image, the plugin's own, so nobody picks one: Gondolin's Alpine Linux 3.23 build with
+### Local images
+
+To start every sandbox for a particular workload with the same tools, prepare a compatible Gondolin image
+once and select its **build ID** when making each sandbox. Leave the field blank for [the standard image](#standard-image).
+
+1. On the machine running Pi, use the same OS account and Gondolin image store as the server. Import a
+   **trusted** image directory (the output of a Gondolin build, including `manifest.json`):
+
+   ```sh
+   gondolin image import /path/to/guest-assets
+   ```
+
+2. Copy the `Imported buildId` UUID. In the new sandbox form, paste it into **Local image build ID**.
+   Use the ID, not a path, URL or tag. No image is downloaded for this sandbox. The build must already
+   be in the store and match the host architecture. Agents can't select an image through their tools.
+3. Set a disk size large enough for the image and your work. Start the sandbox. The ID appears in Settings;
+   each sandbox gets its own writable disk. To use a different build, make a **new** sandbox.
+
+Use a Gondolin guest, not a generic VM image or container tarball. It needs the guest helpers for your
+backend, `/bin/bash`, `/root`, the usual system `PATH` and support for growing the system disk. **Try it**
+also expects the tools listed above. The plugin provides `pi-env` at runtime. Test without linked folders or
+secrets first: an image runs code with the sandbox's access. An ID selects a local build, not a publisher;
+verify the source yourself and protect the server's image store from untrusted writes.
+
+Keep the original image with your backups. If it disappears, the sandbox refuses to start rather than
+silently creating a new disk. Reimport the exact build and start again. If the disk or `disk.json` alone
+is missing, restore the matching pair. **Reset system disk** deliberately discards work and starts again
+from the same selected build. It is not a recovery command.
+
+### Standard image
+
+The default is the plugin's Alpine Linux 3.23 build with
 
 - the shell and command line: bash, coreutils, findutils, grep, sed, gawk, diffutils, patch, file, tree, less,
   procps, psmisc, util-linux, vim;
@@ -136,7 +167,7 @@ About 750 MB in a 1 GB root file system. Rust and Go are not in it: install them
 hosts are allowed by default).
 
 - **Where it comes from**: release [v0.1.0](https://github.com/badlogic/pi-roam-gondolin/releases/tag/v0.1.0) of
-  this repository, one tarball per architecture (`pi-roam-sandbox-0.1.0-x86_64.tar.gz`, 293 MB;
+  the upstream repository, one tarball per architecture (`pi-roam-sandbox-0.1.0-x86_64.tar.gz`, 293 MB;
   `pi-roam-sandbox-0.1.0-aarch64.tar.gz`, 274 MB) and `SHA256SUMS`. A sandbox's first start on a machine downloads
   the one for the machine's architecture, refuses it unless its size, SHA-256 and Gondolin build id are the ones
   pinned in `image.ts` (`IMAGE_RELEASES`), and imports it.

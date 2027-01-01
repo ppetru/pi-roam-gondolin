@@ -8,7 +8,7 @@
 // shutdown). Stopping ends its channels; pi-env's connections start again at their next request, which starts the VM
 // again. Kept terminals end with their VM.
 //
-// The image is the plugin's (`image.ts`), fetched or built once per machine (the VM's state is `preparing` meanwhile).
+// A local build is pinned at creation; otherwise use the plugin's default (`image.ts`).
 // The system disk (`/`, with `/root`) is the sandbox's own qcow2 file in its folder, kept across VM starts, made from
 // the image at its first start (a checkpoint of a fresh VM, so Gondolin writes it), kept while its image is in
 // Gondolin's store, and made anew on a reset. `/tmp`, `/var/tmp`, `/var/cache` and `/var/log` are in memory, per start.
@@ -25,6 +25,7 @@ import type { Transport, TransportEvents } from "@earendil-works/pi-roam/v1/serv
 import type { Backend, Vmm } from "./backend.ts";
 import type { Mount, SandboxSettings, VmState } from "./contract.ts";
 import { ConnectionActivity } from "./frames.ts";
+import { localImage } from "./image.ts";
 import { policyOf, vmOptions } from "./network.ts";
 import { GUEST_DAEMON_FOLDER, GUEST_TMPFS } from "./settings.ts";
 
@@ -260,11 +261,15 @@ export class Sandboxes {
 		const backend = this.#options.backend();
 		if (backend.problem !== undefined) throw new Error(`gondolin: ${backend.problem}`);
 		await mkdir(this.#folder(sandbox), { recursive: true, mode: 0o700 });
-		const image = await this.#options.image.ensure((how) =>
-			this.#options.onState(sandbox, { phase: how, since: this.#now(), problem: null }),
-		);
+		const custom = settings.imageBuildId;
+		const local = custom === undefined ? undefined : localImage(gondolin, custom);
+		const image =
+			custom ??
+			(await this.#options.image.ensure((how) =>
+				this.#options.onState(sandbox, { phase: how, since: this.#now(), problem: null }),
+			));
 		this.#options.onState(sandbox, { phase: "starting", since: this.#now(), problem: null });
-		const disk = await this.#diskFor(sandbox, settings, image, backend.vmm);
+		const disk = await this.#diskFor(sandbox, settings, image, backend.vmm, local);
 		const daemonFolder = await this.#options.daemonFolder();
 		const network = networkOf(gondolin, settings, secrets);
 		const vfsMounts: NonNullable<NonNullable<VMOptions["vfs"]>["mounts"]> = {
@@ -285,7 +290,7 @@ export class Sandboxes {
 				...network.options,
 				sandbox: {
 					vmm: backend.vmm,
-					imagePath: disk.image,
+					imagePath: local ?? disk.image,
 					rootDiskPath: disk.path,
 					rootDiskFormat: "qcow2",
 					...network.sandbox,
@@ -302,24 +307,31 @@ export class Sandboxes {
 	}
 
 	/**
-	 * Sandbox `sandbox`'s system disk and the image it belongs to: the one kept while its image is still in the store
-	 * (a newer image of the plugin reaches it at a reset), else a new one from `image`, the checkpoint of a fresh VM
-	 * of it grown to the disk size.
+	 * Open the saved disk with its original image, or checkpoint a fresh VM if neither file exists.
+	 * Missing or inconsistent backing state is not a request to discard a person's work.
 	 */
 	async #diskFor(
 		sandbox: string,
 		settings: SandboxSettings,
 		image: string,
 		vmm: Vmm,
+		local?: string,
 	): Promise<{ readonly path: string; readonly image: string }> {
 		const path = this.#disk(sandbox);
 		const facts = await readFile(this.#diskFacts(sandbox), "utf8").then(
 			(text) => JSON.parse(text) as { readonly image?: string },
-			() => undefined,
+			missingOnly,
 		);
-		const kept = facts?.image;
-		if (kept !== undefined && (await exists(path)) && this.#imageThere(kept)) return { path, image: kept };
-		await rm(path, { force: true });
+		const disk = await stat(path).catch(missingOnly);
+		if (disk || facts !== undefined) {
+			const kept = facts?.image;
+			if (!disk?.isFile() || !kept || (local !== undefined ? kept !== image : !this.#imageThere(kept))) {
+				throw new Error(
+					"gondolin: system disk or matching image unavailable; restore the disk, disk.json and original image before starting",
+				);
+			}
+			return { path, image: kept };
+		}
 		const fresh = await this.#options.gondolin.VM.create(
 			vmOptions({
 				sessionLabel: "pi-roam sandbox disk",
@@ -327,7 +339,7 @@ export class Sandboxes {
 				vfs: null,
 				// No request leaves it (`network.ts`).
 				httpHooks: policyOf(this.#options.gondolin.createHttpHooks, []).httpHooks,
-				sandbox: { vmm, imagePath: image },
+				sandbox: { vmm, imagePath: local ?? image },
 			}),
 		);
 		try {
@@ -475,12 +487,10 @@ function networkOf(
 	return { options: { httpHooks, env }, sandbox: {} };
 }
 
-/** Whether `path` is there. */
-async function exists(path: string): Promise<boolean> {
-	return stat(path).then(
-		() => true,
-		() => false,
-	);
+/** Never mistake a permissions or I/O error for a new sandbox. */
+function missingOnly(error: unknown): undefined {
+	if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+	return undefined;
 }
 
 /** How long a stopping VM's guest may take to flush its disk, ms. */

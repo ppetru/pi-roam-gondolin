@@ -1,4 +1,4 @@
-// The plugin's one guest image: Gondolin's Alpine Linux with what a coding agent needs preinstalled (`IMAGE_PACKAGES`),
+// The plugin's default guest image: Gondolin's Alpine Linux with what a coding agent needs preinstalled (`IMAGE_PACKAGES`),
 // one build per architecture (x86_64 for Linux PCs, aarch64 for Apple silicon and Linux arm64), kept in Gondolin's
 // image store (`~/.cache/gondolin/images`) under `pi-roam-sandbox:<IMAGE_VERSION>`. A sandbox's first start finds it
 // there, else downloads the pinned release (`IMAGE_RELEASES`: its file, size, SHA-256 and Gondolin build id, each
@@ -15,6 +15,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import type { BuildConfig } from "@earendil-works/gondolin";
+import { BUILD_ID } from "./contract.ts";
 
 /** The image's version: its packages and Alpine release. A new one is a new release with new pins. */
 export const IMAGE_VERSION = "0.1.0";
@@ -146,6 +147,21 @@ export type ImageBuilder = Pick<
 	typeof import("@earendil-works/gondolin"),
 	"buildAssets" | "importImageFromDirectory" | "resolveImageSelector" | "setImageRef"
 >;
+
+/** Resolve only a previously imported build of the host architecture. Even a UUID can denote a local
+ * directory in the SDK: check the source, then give VM.create the resolved store directory, not user input. */
+export function localImage(
+	builder: Pick<ImageBuilder, "resolveImageSelector">,
+	id: string,
+	arch = guestArchOf(process.arch),
+): string {
+	if (!BUILD_ID.test(id)) throw new Error("gondolin: expected a local image build ID");
+	const found = builder.resolveImageSelector(id, arch);
+	if (found.source !== "build-id" || found.buildId !== id || found.arch !== arch) {
+		throw new Error(`gondolin: expected local image build ${id} for ${arch}`);
+	}
+	return found.assetDir;
+}
 
 /** Where the image comes from: the store, a release, a build (see the file's head). */
 export type ImageSources = {

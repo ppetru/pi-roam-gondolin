@@ -4,6 +4,13 @@ import { gondolinPlugin } from "./plugin.ts";
 
 export const messages = gondolinPlugin.messages({
 	en: {
+		imageLabel: "Local image build ID (optional)",
+		imageHint:
+			"Leave blank for the standard image. Only choose a trusted build already imported on this device. This choice is permanent, even after a disk reset.",
+		imageSelected: (id: string) => `Local image: ${id}`,
+		imageInvalid: "Enter a Gondolin build ID (UUID), not a tag or path.",
+		imageMissing: "That build is not in this device's Gondolin image store for this architecture.",
+		imagePeople: "Only a person can choose a local image when making a sandbox.",
 		kindTitle: "Gondolin sandbox",
 		tickEdit: "Edit",
 		tickInspect: "Inspect",
@@ -121,6 +128,13 @@ export const messages = gondolinPlugin.messages({
 		toolMake: "Make sandboxes",
 	},
 	de: {
+		imageLabel: "Build-ID eines lokalen Images (optional)",
+		imageHint:
+			"Leer lassen für das Standard-Image. Wähle nur einen vertrauenswürdigen, auf diesem Gerät importierten Build. Die Auswahl gilt auch nach dem Zurücksetzen der Festplatte.",
+		imageSelected: (id: string) => `Lokales Image: ${id}`,
+		imageInvalid: "Gib eine Gondolin-Build-ID (UUID) ein, kein Tag und keinen Pfad.",
+		imageMissing: "Dieser Build ist für diese Architektur nicht im lokalen Gondolin-Image-Speicher vorhanden.",
+		imagePeople: "Nur eine Person kann beim Erstellen einer Sandbox ein lokales Image auswählen.",
 		kindTitle: "Gondolin-Sandbox",
 		tickEdit: "Bearbeiten",
 		tickInspect: "Einsehen",

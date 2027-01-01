@@ -59,6 +59,7 @@ export function SandboxSettingsPart({
 				owner={held}
 				vm={vm}
 			/>
+			{settings.imageBuildId ? <Text data-gondolin-image>{t("imageSelected", settings.imageBuildId)}</Text> : null}
 			<SandboxFields
 				disabled={edit === undefined || action.pending}
 				draft={shown}

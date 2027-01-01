@@ -115,6 +115,15 @@ export function replaceSettings(draft: SandboxSettings, next: SandboxSettings, a
 			message: messages.message("privatePeople"),
 		});
 	}
+	// The build ID is supplied only at creation. A later configure must leave it untouched.
+	if (
+		next.imageBuildId !== undefined &&
+		(agent || (draft.imageBuildId !== undefined && draft.imageBuildId !== next.imageBuildId))
+	) {
+		throw forbidden("gondolin: the image can only be chosen at creation", {
+			message: messages.message("imagePeople"),
+		});
+	}
 	// The form omits this optional field when the last grant is removed. Object.assign alone would keep it.
 	if (next.internalEndpoints === undefined) Reflect.deleteProperty(draft, "internalEndpoints");
 	Object.assign(draft, structuredClone(next));

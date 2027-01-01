@@ -31,6 +31,10 @@ import { gondolinPlugin } from "./plugin.ts";
 // The plugin's message catalog, for translations.
 export { messages } from "./messages.ts";
 
+/** Gondolin's build ID, not a path, mutable tag or URL. Only a make can choose it. */
+export const BUILD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const ImageBuildId = opt(str({ min: 36, max: 36, pattern: BUILD_ID.source }));
+
 /** A full path: starts with `/`, no control characters. */
 export const FullPath = str({ min: 1, max: 4096, pattern: "^/[^\\x00-\\x1f\\x7f]*$" });
 
@@ -94,9 +98,10 @@ export const DEFAULT_ALLOWED_HOSTS: readonly string[] = [
 /**
  * A sandbox's settings: the host folders it links in, its secrets (names and hosts; the values are in the vault), the
  * public hosts and pinned private services its HTTP(S) requests may reach, its memory (MiB), processors,
- * system disk (GiB), and the minutes it stays up unused (0: until Pi stops). The image is the plugin's own.
+ * system disk (GiB), and the minutes it stays up unused (0: until Pi stops). Without a build ID the plugin supplies its standard image.
  */
 export const SandboxSettings = obj({
+	imageBuildId: ImageBuildId,
 	mounts: arr(Mount, { max: 32 }),
 	secrets: arr(SandboxSecret, { max: 32 }),
 	allowedHosts: arr(HostPattern, { max: 200 }),
@@ -173,13 +178,13 @@ export const TryItResult = obj({ command: str(), exitCode: int(), output: str() 
 export type TryItResult = Static<typeof TryItResult>;
 
 /** What a make hands over: the new sandbox's settings. */
-export const SandboxInput = obj({ settings: SettingsChange });
+export const SandboxInput = obj({ settings: SettingsChange, imageBuildId: ImageBuildId });
 
 /**
  * A Gondolin sandbox: a machine (See, Use, Work here: the interface's), and Edit (people, Editor): its settings, its
  * VM's state, `configure` (with Use of This device: the new settings; the VM restarts when they change what it runs),
  * `start` (now, rather than at the first use), `restart`, `stop` (the next use starts it again), `reset` (with Use of
- * This device: the VM stops and its system disk is made anew from the plugin's image as it is now) and `tryIt` (a
+ * This device: the VM stops and its system disk is made anew from its selected image) and `tryIt` (a
  * fixed command run in it: `TRY_IT`). Version 1: people only.
  */
 const SandboxV1 = gondolinPlugin.thing("sandbox", {

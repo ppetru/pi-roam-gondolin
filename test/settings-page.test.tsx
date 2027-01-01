@@ -5,10 +5,11 @@ import { afterEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
-import { useThing } from "@earendil-works/pi-roam/v1/web";
+import { type MakeState, useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { DEFAULT_SETTINGS, Sandbox, type SandboxSettings, type SettingsChange, type VmState } from "../contract.ts";
 import { SecretDrafts } from "../own.ts";
+import { SandboxMake } from "../sandbox-make.tsx";
 import { SandboxSettingsPart, SETTINGS_READ } from "../sandbox-settings.tsx";
 import gondolinWeb from "../web.tsx";
 
@@ -21,7 +22,7 @@ let staged: string[] = [];
 afterEach(() => page?.close(context));
 
 /** The page with the sandbox in Pi, the reader holding Edit, its settings and VM as given. */
-async function opened(settings: SandboxSettings, vm: VmState): Promise<PageStandIns> {
+async function opened(settings: SandboxSettings, vm: VmState, content = <Settings />): Promise<PageStandIns> {
 	const kept = standInValue(settings);
 	const vmState = standInValue(vm);
 	staged = [];
@@ -72,7 +73,7 @@ async function opened(settings: SandboxSettings, vm: VmState): Promise<PageStand
 		},
 		context,
 	);
-	page.render(<Settings />);
+	page.render(content);
 	return page;
 }
 
@@ -197,5 +198,50 @@ it("saves a pinned private service separately from public hosts", async () => {
 	const sent = on.log.calls.find(({ method }) => method === "configure")?.args as { settings: SettingsChange };
 	assert.deepEqual(sent.settings.allowedHosts, []);
 	assert.deepEqual(sent.settings.internalEndpoints, [endpoint]);
+	assert.deepEqual(on.errors, []);
+});
+
+it("shows the image pin without offering to replace it on a saved sandbox", async () => {
+	const imageBuildId = "1d86e7c2-9d2d-52ba-9985-152b988442a3";
+	const on = await opened({ ...DEFAULT_SETTINGS, imageBuildId }, RUNNING);
+	await on.screen.findByText(`Local image: ${imageBuildId}`);
+	assert.equal(document.querySelector("input[data-gondolin-image]"), null);
+	assert.deepEqual(on.errors, []);
+});
+
+it("accepts a build ID only when entered explicitly at creation", async () => {
+	const id = "1d86e7c2-9d2d-52ba-9985-152b988442a3";
+	const states: MakeState<{ settings: SettingsChange; imageBuildId?: string }>[] = [];
+	const on = await opened(
+		DEFAULT_SETTINGS,
+		RUNNING,
+		<SandboxMake
+			workspace={pi}
+			blocked={false}
+			prefill={{ imageBuildId: id }}
+			onState={(state) => {
+				states.push(state);
+			}}
+		/>,
+	);
+	const input = await waitFor(() => {
+		const el = document.querySelector<HTMLInputElement>("input[data-gondolin-image]");
+		assert.ok(el);
+		return el;
+	});
+	const value = () => {
+		const state = states.at(-1);
+		assert.ok(state?.kind === "ready");
+		return state.input.imageBuildId;
+	};
+	assert.equal(input.value, "");
+	assert.equal(value(), undefined);
+	await on.user.type(input, "dev:latest");
+	assert.equal(states.at(-1)?.kind, "missing");
+	await on.user.clear(input);
+	await on.user.type(input, id);
+	assert.equal(value(), id);
+	await on.user.clear(input);
+	assert.equal(value(), undefined);
 	assert.deepEqual(on.errors, []);
 });

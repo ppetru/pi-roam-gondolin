@@ -5,6 +5,7 @@
 // setting of the VM's, a new secret value) stops the running one, and the machine's kept connection starts over; the
 // next use starts the VM with the new settings.
 
+import { resolveImageSelector } from "@earendil-works/gondolin";
 import {
 	type Caller,
 	type Ctx,
@@ -25,6 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { Sandbox, type SandboxId, type SettingsChange } from "./contract.ts";
+import { localImage } from "./image.ts";
 import { messages } from "./messages.ts";
 import { GondolinRuntime } from "./runtime.ts";
 import { keptSettings, sameVm } from "./settings.ts";
@@ -82,9 +84,22 @@ export function serveSandbox(host: FacetHost<PiRoamPrincipal>): void {
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			const caller = callerOf(by);
 			await usesThisDevice(caller, workspace, ctx);
-			await keep(thing, input.settings, caller, ctx);
+			if (input.imageBuildId !== undefined) {
+				if (caller.kind === "agent")
+					throw forbidden("gondolin: only people may select an image", {
+						message: messages.message("imagePeople"),
+					});
+				try {
+					localImage({ resolveImageSelector }, input.imageBuildId);
+				} catch {
+					throw invalid("args", "gondolin: local build unavailable", {
+						message: messages.message("imageMissing"),
+					});
+				}
+			}
+			await keep(thing, input.settings, caller, ctx, input.imageBuildId);
 			// The image, fetched or built once, is ready by the first use more often than not.
-			await (await ctx.get(GondolinRuntime, {})).prepare(ctx);
+			if (input.imageBuildId === undefined) await (await ctx.get(GondolinRuntime, {})).prepare(ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await machineGone(thing, ctx);
@@ -108,6 +123,7 @@ async function keep(
 	wanted: SettingsChange,
 	caller: Caller,
 	ctx: Ctx<PiRoamPrincipal>,
+	imageBuildId?: string,
 ): Promise<{ readonly changed: boolean }> {
 	const runtime = await ctx.get(GondolinRuntime, {});
 	const store = await ctx.get(GondolinStore, {});
@@ -152,7 +168,12 @@ async function keep(
 		throw error;
 	}
 	await store.setAll(
-		{ sandbox: thing, agent: caller.kind === "agent", settings: keptSettings(change), tokens: { tokens } },
+		{
+			sandbox: thing,
+			agent: caller.kind === "agent",
+			settings: { ...keptSettings(change), ...(imageBuildId === undefined ? {} : { imageBuildId }) },
+			tokens: { tokens },
+		},
 		ctx,
 	);
 	const kept = new Set(tokens.map(({ token }) => token));

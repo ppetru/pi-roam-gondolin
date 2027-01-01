@@ -36,6 +36,7 @@ import {
 import {
 	DEFAULT_SETTINGS,
 	HostPattern,
+	ImageBuildId,
 	InternalEndpoints,
 	Mount,
 	Sandbox,
@@ -101,6 +102,7 @@ const SandboxInfo = obj({
 						"hosts. The values are in Pi's vault, never shown.",
 				),
 				allowedHosts: arr(HostPattern),
+				imageBuildId: ImageBuildId,
 				internalEndpoints: InternalEndpoints,
 				memory: int(),
 				cpus: int(),
@@ -307,7 +309,7 @@ function vmInfo(vm: VmState): { phase: VmState["phase"]; since: number; problem:
  */
 export function changed(
 	now: SandboxSettings,
-	given: Partial<Omit<SandboxSettings, "secrets">>,
+	given: Partial<Omit<SettingsChange, "secrets">>,
 	secrets: readonly SandboxSecret[] | undefined,
 ): SettingsChange {
 	const have = new Set(now.secrets.map(({ name }) => name));
@@ -321,8 +323,9 @@ export function changed(
 		}
 	}
 	const defined = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
+	const { imageBuildId: _build, ...editable } = now;
 	return {
-		...now,
+		...editable,
 		...defined,
 		secrets: kept.map(({ name, hosts }) => ({ name, hosts: [...hosts], value: { kind: "kept" as const } })),
 	};
