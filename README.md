@@ -51,6 +51,45 @@ platform packages: the daemon `gondolind` and, on Linux x86_64 and Apple silicon
 published daemons (`@earendil-works/pi-env` 1.11.0, for the static Linux daemon that runs in the guest). Gondolin is
 loaded as it is installed (`chord.external`), not bundled. See "Requirements" for what the machine needs.
 
+## Automatic session sandboxes
+
+**Experimental, off by default.** Choose a dedicated project where new sessions start without a machine.
+The server operator can authorize a separate default sandbox for each session directly in that project:
+
+```sh
+export PI_ROAM_GONDOLIN_PROJECTS='11111111-2222-4333-8444-555555555555'
+```
+
+Replace the example with the project's workspace ID. Use a comma-separated list for several projects, and
+restart Pi. IDs are exact, not names, patterns or subtrees. Use a test project first. Do **not** give the
+session agents Work on This device, a shared sandbox or any other machine. Remove inherited machine grants
+and default locations first; hiding a picker is not a permission rule.
+
+- Start a normal Coding session, with or without a first attachment. No custom start screen or provisioning
+  endpoint. A worker-start hook checks the actual session's parent and agent grants, creates a sandbox with
+  a stable key in the session and sets its location to `/root` before the worker runs. An attachment part
+  keeps the composer waiting for Files during setup (up to 30 seconds); only Files receives the upload.
+- The sandbox starts with the plugin's default settings, **no linked folders, private services or secrets**.
+  The server's configured remote default applies in remote mode. No one needs Use of This device to start
+  an ordinary session here. Manual setup and reconfiguration still require it.
+- The unit is a **Roam session**, not a tab, person or individual conversation branch. Collaborators,
+  subagents and conversations in the same session share its sandbox. Reopening or restoring the session
+  reuses its machine. Deleting the session removes the sandbox and its private files. Archive is not deletion.
+- Enabling this applies to existing sessions too, on their next worker start. A conflicting location or
+  another machine the agent can work on refuses the start instead of falling back. Turning it off stops
+  future assignments; it does not remove existing sandboxes or revoke access.
+
+**If the first start fails:** the plugin retries placing the working folder twice before letting the worker
+start. It never resubmits your message or replays your command. If the host stays down, Roam 1.12 may leave
+the first send waiting. Keep your original file and copy your draft before reloading. A reload can reopen the
+same sandbox once service is back, but it does not recover an unsent message or a pending browser attachment.
+Check the transcript before sending again.
+
+**Scope:** this grants compute to the project, not to a list of individual people. Anyone who can cause a
+session worker to start there can cause provisioning, including by opening a session. Apply quotas and
+monitor storage. This is a startup check, not an ongoing ACL enforcer. Restrict changes to machines, sharing,
+project membership and moves with Roam's own permissions. Do not rely on it for mutually untrusted tenants.
+
 ## Remote execution
 
 **Experimental, server-wide and off by default.** Use this on a separate Pi with a trusted compute host
@@ -94,7 +133,7 @@ operations incur round trips and don't have all the semantics of a local disk; p
 for intensive builds. This is not a hardened multi-tenant offering. Test recovery and your workload before
 using real data.
 
-## Setting one up
+## Setting one up manually
 
 1. **Settings → + New → Gondolin sandbox** (under "Machines"), at the place it should apply to (Global for every
    project). You need Use of This device there: the sandbox can link This device's folders.

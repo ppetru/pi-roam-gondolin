@@ -4,6 +4,7 @@ import { gondolinPlugin } from "./plugin.ts";
 
 export const messages = gondolinPlugin.messages({
 	en: {
+		noSandboxUpload: "The sandbox is not ready to receive files.",
 		imageLabel: "Image build ID (optional)",
 		imageHint:
 			"Leave blank for the configured default. Only choose a trusted build installed on the VM host. This choice is permanent, even after a disk reset.",
@@ -130,6 +131,7 @@ export const messages = gondolinPlugin.messages({
 		toolMake: "Make sandboxes",
 	},
 	de: {
+		noSandboxUpload: "Die Sandbox kann noch keine Dateien empfangen.",
 		imageLabel: "Build-ID des Images (optional)",
 		imageHint:
 			"Leer lassen für das voreingestellte Image. Wähle nur einen vertrauenswürdigen Build auf dem VM-Host. Die Auswahl gilt auch nach dem Zurücksetzen der Festplatte.",

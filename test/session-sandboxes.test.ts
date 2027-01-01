@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { Machine, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { Sandbox } from "../contract.ts";
+import { checkMachines, managed, managedProjects } from "../session-sandboxes.ts";
+
+it("opts in direct child sessions only, and never enables a wildcard", () => {
+	const projects = managedProjects(" dev,shared,dev ");
+	const place = { parent: "dev", kind: SessionWorkspace.name };
+	assert.equal(managed(managedProjects(undefined), place), false);
+	assert.equal(managed(projects, place), true);
+	assert.equal(managed(projects, { ...place, parent: "dev-other" }), false);
+	assert.equal(managed(projects, { ...place, parent: null }), false);
+	assert.equal(managed(projects, { ...place, kind: "project" }), false);
+	assert.throws(() => managedProjects("*"), /invalid workspace ID/);
+});
+
+it("checks exclusive Work on a session-local target, including on restart", () => {
+	const own = { kind: Sandbox.name, implements: Machine.name, depth: 0, ticks: ["work"] };
+	checkMachines({}, "mine", false);
+	checkMachines({ mine: own }, "mine", true);
+	assert.throws(() => checkMachines({}, "mine", true), /unavailable/);
+	for (const invalid of [{ depth: 1 }, { kind: ThisDevice.name }, { ticks: ["read"] }, { implements: "other" }]) {
+		assert.throws(() => checkMachines({ mine: { ...own, ...invalid } }, "mine", true), /unavailable/);
+	}
+	for (const kind of [Sandbox.name, ThisDevice.name, "example.ssh"]) {
+		const other = { ...own, kind, depth: 1 };
+		assert.throws(() => checkMachines({ other }, "mine", false), /another machine/);
+		assert.throws(() => checkMachines({ mine: own, other }, "mine", true), /another machine/);
+		checkMachines({ mine: own, other: { ...other, ticks: ["read"] } }, "mine", true);
+	}
+});

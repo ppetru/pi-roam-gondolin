@@ -1,6 +1,6 @@
 // Names only the plugin's own facets share: how a session's worker reaches a sandbox through the server's relay.
 
-import { method, obj, Server, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { bool, method, obj, Server, SessionId, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SandboxId } from "./contract.ts";
 import { gondolinPlugin } from "./plugin.ts";
 
@@ -39,3 +39,12 @@ export const SecretDrafts = gondolinPlugin.remote("secret-drafts", {
 export function filesOf(sandbox: string): string {
 	return `badlogic.gondolin:${sandbox}`;
 }
+
+/** For the page's attach part: a policy flag, never a request to provision. */
+export const SessionSandboxPolicy = gondolinPlugin.remote("session-sandbox-policy", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { managed: bool() },
+});

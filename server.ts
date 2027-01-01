@@ -1,3 +1,4 @@
+import { serveSessionSandboxes } from "./session-sandboxes.ts";
 // The plugin on the server: the sandbox kind over its store, the runtime (the VMs and the relay into them), the
 // workers' targets, the sandboxes' connector, and the sandbox tools' switches.
 
@@ -20,6 +21,7 @@ const SandboxSwitches = gondolinPlugin.thingValue(SandboxToolsKind, "switches", 
 export default defineFacet((host) => {
 	serveToolSwitches(host, SandboxToolsKind, SANDBOX_SWITCHES, SandboxSwitches);
 	serveStore(host);
+	serveSessionSandboxes(host);
 	serveRuntime(host);
 	serveSandbox(host);
 	serveTargets(host);

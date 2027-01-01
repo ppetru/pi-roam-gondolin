@@ -1,3 +1,6 @@
+import { composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { gondolinPlugin } from "./plugin.ts";
+import { SandboxAttachments } from "./session-attachments.tsx";
 // The plugin on the page: the sandbox's look, its make step and Settings part, the sandbox tools' switches, and the
 // plugin's texts. A sandbox is configuration (a machine, listed under "Machines" in a place's Settings) with no view of
 // its own.
@@ -11,6 +14,7 @@ import { SandboxMake } from "./sandbox-make.tsx";
 import { SandboxSettingsPart, SETTINGS_READ } from "./sandbox-settings.tsx";
 
 export default defineFacet((_host, self) => {
+	composerPart(self, { slot: "attach", part: gondolinPlugin.id("waiting"), component: SandboxAttachments });
 	thingPage(self, Sandbox, {
 		title: messages.message("kindTitle"),
 		icon: MemoryIcon,

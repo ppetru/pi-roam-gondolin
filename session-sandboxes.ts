@@ -1,0 +1,178 @@
+import { setTimeout as delay } from "node:timers/promises";
+// Server-only, opt-in. The runner receives the actual session id, not a caller's choice of sandbox.
+import {
+	allow,
+	type Ctx,
+	callerKeyOf,
+	constant,
+	contribute,
+	deny,
+	type FacetHost,
+	idOf,
+	type PiRoamPrincipal,
+	type SessionId,
+	ThingsList,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import {
+	callerKey,
+	Gives,
+	makeThing,
+	ServerRuntime,
+	SessionAccess,
+	Things,
+	thingIdFor,
+	WorkerRunnerWraps,
+} from "@earendil-works/pi-roam/v1/server";
+import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { DEFAULT_SETTINGS, Sandbox } from "./contract.ts";
+import { SessionSandboxPolicy } from "./own.ts";
+import { gondolinPlugin } from "./plugin.ts";
+
+/** Exact, direct parent workspace IDs only. Never match a name, prefix, or inherited template. */
+export function managedProjects(text: string | undefined): ReadonlySet<string> {
+	const projects = new Set(
+		(text ?? "")
+			.split(",")
+			.map((p) => p.trim())
+			.filter(Boolean),
+	);
+	for (const id of projects)
+		if (!/^[a-zA-Z0-9_-]{1,200}$/.test(id))
+			throw new Error("gondolin: invalid workspace ID in PI_ROAM_GONDOLIN_PROJECTS");
+	return projects;
+}
+
+type Place = { readonly kind: string; readonly parent: string | null };
+export function managed(projects: ReadonlySet<string>, place: Place): boolean {
+	return place.kind === SessionWorkspace.name && place.parent !== null && projects.has(place.parent);
+}
+
+/** A browser can learn whether to wait for Files. It cannot request a sandbox or supply its settings. */
+export function serveSessionSandboxes(host: FacetHost<PiRoamPrincipal>) {
+	const projects = managedProjects(process.env.PI_ROAM_GONDOLIN_PROJECTS);
+	const yes = allow({});
+	const no = deny("gondolin: not a session reader");
+	host.serve(
+		SessionSandboxPolicy,
+		({ session }, _principal, _admitted, self) => {
+			if (!projects.size) return { managed: constant(false) };
+			const place = self.get(Workspace, { workspace: session });
+			return {
+				managed: self.derive([place.info], ([info]) => managed(projects, info)),
+			};
+		},
+		{
+			admit: ({ session }, principal, self) => {
+				if (principal.kind !== "person") return constant(no);
+				const { answer } = self.get(SessionAccess, { session, callerKey: callerKey(principal) });
+				return self.derive([answer], ([value]) => (value?.ticks.includes("read") ? yes : no));
+			},
+		},
+	);
+	if (!projects.size) return;
+	contribute(host, gondolinPlugin.id("session-sandboxes"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.contribute(WorkerRunnerWraps, (inner) => ({
+			async start(address, context) {
+				await runtime.value.host.root((ctx) => assign(address.params.session, projects, ctx), context);
+				return inner.start(address, context);
+			},
+			stop: (session) => inner.stop(session),
+			retry: (session) => inner.retry(session),
+			remove: (session, ctx) => inner.remove(session, ctx),
+			stored: (ctx) => inner.stored(ctx),
+			state: () => inner.state(),
+			pids: () => inner.pids(),
+			reload: (ctx) => inner.reload(ctx),
+		}));
+	});
+}
+
+type Grant = {
+	readonly kind: string;
+	readonly implements: string;
+	readonly ticks: readonly string[];
+	readonly depth: number;
+};
+
+/** Never adopt an inherited machine, replace an explicit choice, or silently repair a missing binding. */
+export function checkMachines(grants: Readonly<Record<string, Grant>>, target: string, required: boolean) {
+	for (const [id, answer] of Object.entries(grants)) {
+		if (answer.implements === Machine.name && answer.ticks.includes("work") && id !== target)
+			throw new Error("gondolin: session has access to another machine");
+	}
+	const own = grants[target];
+	if (
+		(required || own) &&
+		(!own ||
+			own.depth !== 0 ||
+			own.kind !== Sandbox.name ||
+			own.implements !== Machine.name ||
+			!own.ticks.includes("work"))
+	)
+		throw new Error("gondolin: session sandbox unavailable");
+}
+
+/** Bind before the worker starts, not from an HTTP endpoint. Only Roam's own session address selects the key.
+ * Nothing from a user's machine, editor, parent settings or another session is copied into this sandbox. */
+async function assign(session: SessionId, projects: ReadonlySet<string>, ctx: Ctx<PiRoamPrincipal>) {
+	const workspace = session;
+	const ws = await ctx.get(Workspace, { workspace });
+	const parent = ws.info.value.parent;
+	if (!managed(projects, ws.info.value)) return;
+	const things = await ctx.get(Things, {});
+	const key = `session/${session}`;
+	const target = thingIdFor(await things.pi({}, ctx), Sandbox, key);
+	const grants = (await ctx.get(Gives, { workspace, callerKey: callerKeyOf({ kind: "agent", session }) })).answers;
+	const check = (required: boolean) => {
+		if (ws.info.value.parent !== parent) throw new Error("gondolin: session moved during setup");
+		checkMachines(grants.value, target, required);
+	};
+	check(false);
+	const list = await (await ctx.get(ThingsList, { workspace, kind: AgentKind.name, from: "here" })).list.watch(ctx);
+	const row = list.value.rows[0];
+	await list.stop();
+	const thing = row && idOf(AgentKind, row);
+	if (!thing) throw new Error("gondolin: session agent not found");
+	const agent = await ctx.get(AgentKind.contract, { workspace, thing });
+	const before = agent.location.value;
+	if (before) {
+		if (String(before.machine) !== target) throw new Error("gondolin: session already has another location");
+		check(true);
+		return;
+	}
+	const made = await makeThing(
+		things,
+		Sandbox,
+		{
+			workspace,
+			key,
+			name: "Session sandbox",
+			by: { kind: "plugin", plugin: gondolinPlugin.name },
+			input: { settings: { ...DEFAULT_SETTINGS, secrets: [] } },
+		},
+		ctx,
+	);
+	check(true);
+	const edit = withTicks(agent, "configure");
+	if (!edit) throw new Error("gondolin: cannot configure agent");
+	// Placing the folder connects to the VM. Retry a transient launch failure here, before
+	// starting the worker, never by replaying a command, submission or upload.
+	const retryDelays = [500, 2000];
+	for (let attempt = 0; ; attempt++) {
+		check(true);
+		if (agent.location.value !== null) throw new Error("gondolin: session location changed during setup");
+		try {
+			await edit.moveLocation({ location: { machine: made.thing, folder: "/root" } }, ctx);
+			break;
+		} catch (error) {
+			const ms = retryDelays[attempt];
+			if (ms === undefined || ctx.abortSignal?.aborted) throw error;
+			await delay(ms, undefined, { signal: ctx.abortSignal });
+		}
+	}
+	check(true);
+}
