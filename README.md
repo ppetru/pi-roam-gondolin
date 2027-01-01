@@ -31,6 +31,9 @@ chosen. A new conversation branch within an existing session shares that session
 and let the server set network access for all profiled sessions in a project. No per-session setup. Moving
 one out of the project stops its VM rather than transferring that access.
 
+**[Managed remote images](#updating-remote-images).** Opt a project into changing the base image on
+fresh boots of its remote session VMs. Keep their files and the original pin; don't rebase persistent local disks.
+
 **[Private TCP services](#raw-tcp-for-a-project).** Let a normal client like `psql` reach one approved
 address and port, with permissions enforced by the service. In testing a read-only PostgreSQL role could
 run an aggregate query but not delete rows. Another project could not reach the database.
