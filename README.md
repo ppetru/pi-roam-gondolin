@@ -5,14 +5,36 @@ A Pi Roam plugin: a **Gondolin sandbox** is a machine whose agents work inside a
 (This device). The VM sees only the folders you link in, reaches only the hosts you allow, and gets your secrets only
 as placeholders. A session's coding tools, terminals and Files work in it as they do on This device or an SSH host.
 
+## What this fork adds
+
+This is an experimental fork of [Mario Zechner's Pi Roam Gondolin plugin](https://github.com/badlogic/pi-roam-gondolin),
+not an official release. The goal is to make the sandbox useful with self-hosted services without giving it
+unrestricted access to the local network. Changes are kept in separate commits so they can be proposed upstream.
+
+**[Private services](#private-services)** adds an optional field to each sandbox's network settings.
+For example, `https://git.example:443=10.0.0.2` lets your tools use `https://git.example` only on port 443
+and only if the name resolves to `10.0.0.2`. Other ports and other private hosts stay blocked. No custom
+client is needed. Leave the field empty to keep upstream's network behavior.
+
+**Status:** tested with two Linux x86_64 KVM sandboxes and a synthetic HTTP service on a private test network,
+including revocation. This fork still runs VMs locally. It does **not** bundle a Nix image, allocate a new VM
+for every conversation or implement remote hosting.
+
+**Compatibility:** the plugin ID is the same as upstream's. Use one or the other, not both. Try this on a
+separate Pi first; changing back with saved private endpoints has not been tested. Roam 1.12 worked for
+sandbox commands and uploads in testing, not the agent tools for managing sandboxes. As in
+[the upstream base](https://github.com/badlogic/pi-roam-gondolin/commit/3bc1e0f630141f14e9def3556a9c915593d2001e),
+the locked Roam 1.11 development dependency predates the tool-switch API used by the worker: the full type
+check and sandbox-tool tests are not green with that lockfile.
+
 ## Install
 
-Needs Pi Roam 1.13 or newer (`@earendil-works/pi-roam` on npm). On 1.12 sandboxes work, but agents get none of the tools
+The agent tools for managing sandboxes need Pi Roam 1.13 or newer (`@earendil-works/pi-roam` on npm). On 1.12 sandboxes work, but agents get none of the tools
 over them. Into a running Pi: **Add plugin** on the Plugins page with this repository's address
-(`https://github.com/badlogic/pi-roam-gondolin`), or from a terminal on the Pi's machine:
+(`https://github.com/ppetru/pi-roam-gondolin`), or from a terminal on the Pi's machine:
 
 ```sh
-pi-roam plugin install https://github.com/badlogic/pi-roam-gondolin
+pi-roam plugin install https://github.com/ppetru/pi-roam-gondolin
 ```
 
 Pi Roam installs its dependencies (`npm install --omit=dev`): Gondolin (`@earendil-works/gondolin` 0.15.0, with its
