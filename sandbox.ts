@@ -151,7 +151,10 @@ async function keep(
 		for (const token of made) await vault.remove({ thing, token }, ctx).catch(() => {});
 		throw error;
 	}
-	await store.setAll({ sandbox: thing, settings: keptSettings(change), tokens: { tokens } }, ctx);
+	await store.setAll(
+		{ sandbox: thing, agent: caller.kind === "agent", settings: keptSettings(change), tokens: { tokens } },
+		ctx,
+	);
 	const kept = new Set(tokens.map(({ token }) => token));
 	for (const [, token] of before) {
 		if (kept.has(token)) continue;

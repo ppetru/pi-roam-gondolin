@@ -183,3 +183,19 @@ it("starts the VM, says how to use it, and shows what Try it printed", async () 
 	await on.screen.findByText("Exit code 0");
 	assert.deepEqual(on.errors, []);
 });
+
+it("saves a pinned private service separately from public hosts", async () => {
+	const on = await opened({ ...DEFAULT_SETTINGS, allowedHosts: [] }, RUNNING);
+	await on.screen.findByText("Running");
+	const input = document.querySelector<HTMLTextAreaElement>("[data-gondolin-endpoints]")!;
+	const endpoint = "https://git.example:443=10.0.0.2";
+	await on.user.type(input, endpoint);
+	const save = document.querySelector<HTMLButtonElement>("[data-gondolin-save]")!;
+	await waitFor(() => assert.equal(save.disabled, false));
+	await on.user.click(save);
+	await waitFor(() => assert.ok(document.querySelector("[data-gondolin-saved]")));
+	const sent = on.log.calls.find(({ method }) => method === "configure")?.args as { settings: SettingsChange };
+	assert.deepEqual(sent.settings.allowedHosts, []);
+	assert.deepEqual(sent.settings.internalEndpoints, [endpoint]);
+	assert.deepEqual(on.errors, []);
+});

@@ -17,6 +17,7 @@ import {
 	nul,
 	obj,
 	oneOf,
+	opt,
 	Problem,
 	type Static,
 	str,
@@ -41,6 +42,9 @@ export type Mount = Static<typeof Mount>;
 
 /** A host name pattern the guest's HTTP(S) requests may go to: `*` matches any text (`*.npmjs.org`, `*`: every host). */
 export const HostPattern = str({ min: 1, max: 253, pattern: "^[A-Za-z0-9*._:\\[\\]-]+$" });
+
+/** Optional so existing settings grant no private access. Checked again before saving and at VM start. */
+export const InternalEndpoints = opt(arr(str({ min: 1, max: 288 }), { max: 32 }));
 
 /** An environment variable's name, as a secret's placeholder is named in the guest. */
 export const SecretName = str({ min: 1, max: 100, pattern: "^[A-Za-z_][A-Za-z0-9_]*$" });
@@ -89,13 +93,14 @@ export const DEFAULT_ALLOWED_HOSTS: readonly string[] = [
 
 /**
  * A sandbox's settings: the host folders it links in, its secrets (names and hosts; the values are in the vault), the
- * hosts its HTTP(S) requests may reach (none: no network; `*`: every public host), its memory (MiB), processors,
+ * public hosts and pinned private services its HTTP(S) requests may reach, its memory (MiB), processors,
  * system disk (GiB), and the minutes it stays up unused (0: until Pi stops). The image is the plugin's own.
  */
 export const SandboxSettings = obj({
 	mounts: arr(Mount, { max: 32 }),
 	secrets: arr(SandboxSecret, { max: 32 }),
 	allowedHosts: arr(HostPattern, { max: 200 }),
+	internalEndpoints: InternalEndpoints,
 	memory: int({ min: 256, max: 65_536 }),
 	cpus: int({ min: 1, max: 64 }),
 	disk: int({ min: 1, max: 1024 }),
@@ -122,6 +127,7 @@ export const SettingsChange = obj({
 	mounts: arr(Mount, { max: 32 }),
 	secrets: arr(SecretChange, { max: 32 }),
 	allowedHosts: arr(HostPattern, { max: 200 }),
+	internalEndpoints: InternalEndpoints,
 	memory: int({ min: 256, max: 65_536 }),
 	cpus: int({ min: 1, max: 64 }),
 	disk: int({ min: 1, max: 1024 }),

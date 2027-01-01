@@ -79,3 +79,51 @@ it("reads a sandbox's settings as version 1 kept them: no image, no secrets, the
 		idleMinutes: 0,
 	});
 });
+
+it("accepts only exact private endpoints, and restarts the VM when access is removed", async () => {
+	const { normalSettings, sameVm } = await import("../settings.ts");
+	const pin = "http://cache.example:8080=192.168.10.1";
+	const settings = { ...DEFAULT_SETTINGS, secrets: [], internalEndpoints: [pin] };
+	const draft = draftOf(settings);
+	assert.equal(draft.endpoints, pin);
+	const read = settingsOf(draft);
+	assert.ok(read.kind === "ready");
+	assert.deepEqual(read.settings.internalEndpoints, [pin]);
+	assert.deepEqual(normalSettings({ ...settings, internalEndpoints: [pin.toUpperCase(), pin] }).internalEndpoints, [
+		pin,
+	]);
+	const cleared = settingsOf({ ...draft, endpoints: "" });
+	assert.ok(cleared.kind === "ready");
+	assert.equal(cleared.settings.internalEndpoints, undefined);
+	assert.equal(sameVm(settings, DEFAULT_SETTINGS), false);
+	for (const bad of [
+		"*",
+		"http://*:8080=10.0.0.2",
+		"http://user@cache.example:8080=10.0.0.1",
+		"https://cache.example=10.0.0.1",
+		"http://cache.example:0=10.0.0.1",
+		"http://cache.example:65536=10.0.0.1",
+		"http://cache.example:8080/path=10.0.0.1",
+		...["127.0.0.1", "169.254.169.254", "172.32.0.1", "10.0.0.999", "192.168.1.01", "10.0.0.1/8"].map(
+			(ip) => `http://cache.example:8080=${ip}`,
+		),
+	]) {
+		assert.equal(settingsOf({ ...draft, endpoints: bad }).kind, "wrong", bad);
+		assert.throws(() => normalSettings({ ...settings, internalEndpoints: [bad] }), /invalid private endpoint/);
+	}
+});
+
+it("clears the last grant and refuses a stale agent write that would restore it", async () => {
+	const { replaceSettings } = await import("../store.ts");
+	const draft = structuredClone(DEFAULT_SETTINGS);
+	const pinned = { ...DEFAULT_SETTINGS, internalEndpoints: ["https://git.example:443=10.0.0.2"] };
+	assert.throws(() => replaceSettings(draft, pinned, true), /only people/);
+	replaceSettings(draft, pinned, false);
+	replaceSettings(draft, { ...pinned, cpus: 4 }, true);
+	assert.equal(draft.cpus, 4);
+	assert.deepEqual(draft.internalEndpoints, pinned.internalEndpoints);
+	assert.throws(() => replaceSettings(draft, DEFAULT_SETTINGS, true), /only people/);
+	replaceSettings(draft, DEFAULT_SETTINGS, false);
+	assert.throws(() => replaceSettings(draft, pinned, true), /only people/);
+	assert.deepEqual(draft, DEFAULT_SETTINGS);
+});

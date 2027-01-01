@@ -6,7 +6,8 @@
 // (`DENY_ALL_HOST`, RFC 6761's `.invalid`), and the daemon's wire default for a missing list (`["*"]`) can never apply.
 // `vmOptions` refuses options that don't carry such a policy, at every `VM.create`.
 
-import type { VMOptions } from "@earendil-works/gondolin";
+import type { HttpIpAllowInfo, VMOptions } from "@earendil-works/gondolin";
+import { internalEndpoint } from "./internal.ts";
 
 /** The one host of a list that allows none: it never resolves, so a request to it fails upstream too. */
 export const DENY_ALL_HOST = "deny-all.invalid";
@@ -16,6 +17,8 @@ export type HookMaker = (options: {
 	readonly allowedHosts: string[];
 	readonly secrets: Record<string, { readonly hosts: string[]; readonly value: string }>;
 	readonly blockInternalRanges: boolean;
+	readonly allowedInternalHosts?: string[];
+	readonly isIpAllowed?: (info: HttpIpAllowInfo) => boolean;
 }) => { readonly httpHooks: NonNullable<VMOptions["httpHooks"]>; readonly env: Record<string, string> };
 
 /** A VM's network policy: its hooks, the guest's environment (secrets' placeholders), and the list it allows. */
@@ -30,15 +33,43 @@ const MADE = new WeakSet<object>();
 
 /**
  * The policy allowing `allowedHosts` (none: `DENY_ALL_HOST` alone), with `secrets` (values by name, each for its
- * hosts), internal addresses blocked.
+ * hosts). Internal addresses stay blocked except for explicitly pinned private endpoints.
  */
 export function policyOf(
 	createHttpHooks: HookMaker,
 	allowedHosts: readonly string[],
 	secrets: Record<string, { readonly hosts: string[]; readonly value: string }> = {},
+	internalEndpoints: readonly string[] = [],
 ): Policy {
 	const list = allowedHosts.length === 0 ? [DENY_ALL_HOST] : [...allowedHosts];
-	const { httpHooks, env } = createHttpHooks({ allowedHosts: list, secrets, blockInternalRanges: true });
+	const pins = internalEndpoints.map((text) => {
+		const pin = internalEndpoint(text);
+		if (!pin) throw new Error("gondolin: invalid private endpoint");
+		return pin;
+	});
+	const hosts = new Set(pins.map((pin) => pin.hostname));
+	// The SDK's internal exception is host-wide. Narrow it to the exact protocol, address and port even
+	// when the public list includes '*'. No callbacks or controller round trips for ordinary sandboxes.
+	const { httpHooks, env } = createHttpHooks({
+		allowedHosts: list,
+		secrets,
+		blockInternalRanges: true,
+		...(pins.length
+			? {
+					allowedInternalHosts: [...hosts],
+					isIpAllowed: ({ hostname, protocol, port, ip }) => {
+						const name = hostname.toLowerCase().replace(/\.$/, "");
+						return (
+							!hosts.has(name) ||
+							pins.some(
+								(pin) =>
+									pin.hostname === name && pin.protocol === protocol && pin.port === port && pin.ip === ip,
+							)
+						);
+					},
+				}
+			: {}),
+	});
 	MADE.add(httpHooks);
 	return { httpHooks, env, allowedHosts: list };
 }

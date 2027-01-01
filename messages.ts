@@ -33,8 +33,14 @@ export const messages = gondolinPlugin.messages({
 		hosts: "Network",
 		hostsLabel: "Allowed hosts",
 		hostsHint:
-			"The hosts the sandbox's HTTP and HTTPS requests may reach, one per line; * matches any text (*.example.com), * alone every public host. None: no network. Other traffic never leaves the sandbox.",
+			"The hosts the sandbox's HTTP and HTTPS requests may reach, one per line; * matches any text (*.example.com), * alone every public host. None: no public hosts. Other traffic never leaves the sandbox.",
 		defaultHosts: "Use the default hosts",
+		endpointsLabel: "Private services (optional)",
+		endpointsHint:
+			"One per line: https://git.example:443=10.0.0.2. The name must resolve to that private IPv4 address. Everyone working in this sandbox can access the whole service, including write operations. Leave empty to block private addresses.",
+		badEndpoint:
+			"Enter up to 32 services, one per line: https://git.example:443=10.0.0.2. Use HTTP or HTTPS, an exact DNS name, port and private IPv4 address.",
+		privatePeople: "Only people can change private services.",
 		size: "Size",
 		memory: "Memory (MiB)",
 		cpus: "Processors",
@@ -145,8 +151,14 @@ export const messages = gondolinPlugin.messages({
 		hosts: "Netzwerk",
 		hostsLabel: "Erlaubte Hosts",
 		hostsHint:
-			"Die Hosts, die HTTP- und HTTPS-Anfragen der Sandbox erreichen dürfen, einer pro Zeile; * passt auf beliebigen Text (*.example.com), * allein auf jeden öffentlichen Host. Keiner: kein Netzwerk. Anderer Verkehr verlässt die Sandbox nie.",
+			"Die Hosts, die HTTP- und HTTPS-Anfragen der Sandbox erreichen dürfen, einer pro Zeile; * passt auf beliebigen Text (*.example.com), * allein auf jeden öffentlichen Host. Keiner: keine öffentlichen Hosts. Anderer Verkehr verlässt die Sandbox nie.",
 		defaultHosts: "Standard-Hosts verwenden",
+		endpointsLabel: "Private Dienste (optional)",
+		endpointsHint:
+			"Ein Dienst pro Zeile: https://git.example:443=10.0.0.2. Der Name muss auf diese private IPv4-Adresse zeigen. Alle, die in dieser Sandbox arbeiten, können den ganzen Dienst nutzen, auch für Schreibzugriffe. Leer lassen, um private Adressen zu sperren.",
+		badEndpoint:
+			"Bis zu 32 Dienste, einer pro Zeile: https://git.example:443=10.0.0.2. Verwende HTTP oder HTTPS, einen genauen DNS-Namen, Port und private IPv4-Adresse.",
+		privatePeople: "Nur Personen können private Dienste ändern.",
 		size: "Größe",
 		memory: "Speicher (MiB)",
 		cpus: "Prozessoren",

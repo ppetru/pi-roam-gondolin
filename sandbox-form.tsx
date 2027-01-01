@@ -34,7 +34,7 @@ export function SandboxFields({
 	readonly disabled: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const set = (field: "hosts" | "memory" | "cpus" | "disk" | "idleMinutes") => (value: string) =>
+	const set = (field: "endpoints" | "hosts" | "memory" | "cpus" | "disk" | "idleMinutes") => (value: string) =>
 		onChange({ ...draft, [field]: value });
 	const folder = (key: string, next: FolderDraft | undefined) =>
 		onChange({
@@ -117,6 +117,17 @@ export function SandboxFields({
 					{t("defaultHosts")}
 				</Button>
 			</Stack>
+			<Field.Root>
+				<Field.Label>{t("endpointsLabel")}</Field.Label>
+				<TextArea
+					data-gondolin-endpoints
+					disabled={disabled}
+					onValueChange={set("endpoints")}
+					rows={2}
+					value={draft.endpoints}
+				/>
+				<Field.Description>{t("endpointsHint")}</Field.Description>
+			</Field.Root>
 			<RowHeading>{t("size")}</RowHeading>
 			<NumberField disabled={disabled} label={t("memory")} onChange={set("memory")} value={draft.memory} />
 			<NumberField disabled={disabled} label={t("cpus")} onChange={set("cpus")} value={draft.cpus} />

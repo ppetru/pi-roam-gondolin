@@ -3,8 +3,10 @@
 
 import {
 	arr,
+	bool,
 	type Context,
 	type FacetHost,
+	forbidden,
 	keyed,
 	method,
 	obj,
@@ -12,6 +14,7 @@ import {
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { DEFAULT_SETTINGS, SandboxId, SandboxSettings, SecretName, VmState } from "./contract.ts";
+import { messages } from "./messages.ts";
 import { gondolinPlugin } from "./plugin.ts";
 
 /**
@@ -95,7 +98,7 @@ export const GondolinStore = gondolinPlugin.local("store", {
 		/** Sandbox `key`'s secrets' tokens. */
 		tokens: keyed(SecretTokens),
 		/** Writes sandbox `sandbox`'s settings and its secrets' tokens, in one commit. */
-		setAll: method(obj({ sandbox: SandboxId, settings: SandboxSettings, tokens: SecretTokens })),
+		setAll: method(obj({ sandbox: SandboxId, agent: bool(), settings: SandboxSettings, tokens: SecretTokens })),
 		/** Writes sandbox `sandbox`'s settings. */
 		set: method(obj({ sandbox: SandboxId, settings: SandboxSettings })),
 		/** Records sandbox `sandbox`'s VM state. */
@@ -104,6 +107,18 @@ export const GondolinStore = gondolinPlugin.local("store", {
 		clear: method(obj({ sandbox: SandboxId })),
 	},
 });
+
+/** Check grants at the write, so even a stale agent edit cannot put back a service a person revoked. */
+export function replaceSettings(draft: SandboxSettings, next: SandboxSettings, agent: boolean): void {
+	if (agent && JSON.stringify(draft.internalEndpoints ?? []) !== JSON.stringify(next.internalEndpoints ?? [])) {
+		throw forbidden("gondolin: only people may change private endpoints", {
+			message: messages.message("privatePeople"),
+		});
+	}
+	// The form omits this optional field when the last grant is removed. Object.assign alone would keep it.
+	if (next.internalEndpoints === undefined) Reflect.deleteProperty(draft, "internalEndpoints");
+	Object.assign(draft, structuredClone(next));
+}
 
 /** Serves `GondolinStore` on `host`. */
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
@@ -115,13 +130,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			settings,
 			vms,
 			tokens,
-			setAll: async ({ sandbox, settings: next, tokens: kept }, ctx) => {
-				await settings.change(sandbox, (draft) => Object.assign(draft, structuredClone(next)), ctx);
+			setAll: async ({ sandbox, agent, settings: next, tokens: kept }, ctx) => {
+				await settings.change(sandbox, (draft) => replaceSettings(draft, next, agent), ctx);
 				await tokens.change(sandbox, (draft) => Object.assign(draft, structuredClone(kept)), ctx);
 				return null;
 			},
 			set: async ({ sandbox, settings: next }, ctx) => {
-				await settings.change(sandbox, (draft) => Object.assign(draft, structuredClone(next)), ctx);
+				await settings.change(sandbox, (draft) => replaceSettings(draft, next, false), ctx);
 				return null;
 			},
 			report: async ({ sandbox, state }, ctx) => {

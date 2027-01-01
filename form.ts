@@ -5,6 +5,7 @@
 
 import type { MessageData } from "@earendil-works/pi-roam/v1";
 import type { SandboxSettings, SecretChange, SettingsChange } from "./contract.ts";
+import { internalEndpoint } from "./internal.ts";
 import { messages } from "./messages.ts";
 
 /** A folder row. */
@@ -35,6 +36,7 @@ export type SettingsDraft = {
 	readonly folders: readonly FolderDraft[];
 	readonly secrets: readonly SecretDraft[];
 	readonly hosts: string;
+	readonly endpoints: string;
 	readonly memory: string;
 	readonly cpus: string;
 	readonly disk: string;
@@ -67,6 +69,7 @@ export function draftOf(settings: SandboxSettings): SettingsDraft {
 			handle: undefined,
 		})),
 		hosts: settings.allowedHosts.join("\n"),
+		endpoints: (settings.internalEndpoints ?? []).join("\n"),
 		memory: String(settings.memory),
 		cpus: String(settings.cpus),
 		disk: String(settings.disk),
@@ -131,6 +134,12 @@ export function settingsOf(draft: SettingsDraft): FormRead {
 	const allowedHosts = splitHosts(draft.hosts);
 	const bad = allowedHosts.find((host) => !isHostPattern(host));
 	if (bad !== undefined) return wrong(messages.message("badHost", bad));
+	const internalEndpoints = draft.endpoints
+		.split(/\r?\n/)
+		.map((text) => text.trim())
+		.filter(Boolean);
+	if (internalEndpoints.length > 32 || internalEndpoints.some((text) => !internalEndpoint(text)))
+		return wrong(messages.message("badEndpoint"));
 	const memory = numberOf(draft.memory, 256, 65_536);
 	const cpus = numberOf(draft.cpus, 1, 64);
 	const disk = numberOf(draft.disk, 1, 1024);
@@ -138,7 +147,19 @@ export function settingsOf(draft: SettingsDraft): FormRead {
 	if (memory === undefined || cpus === undefined || disk === undefined || idleMinutes === undefined)
 		return wrong(messages.message("badNumber"));
 	if (waiting) return { kind: "waiting" };
-	return { kind: "ready", settings: { mounts, secrets, allowedHosts, memory, cpus, disk, idleMinutes } };
+	return {
+		kind: "ready",
+		settings: {
+			mounts,
+			secrets,
+			allowedHosts,
+			...(internalEndpoints.length ? { internalEndpoints } : {}),
+			memory,
+			cpus,
+			disk,
+			idleMinutes,
+		},
+	};
 }
 
 /** What is wrong, as a `FormRead`. */

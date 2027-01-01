@@ -36,6 +36,7 @@ import {
 import {
 	DEFAULT_SETTINGS,
 	HostPattern,
+	InternalEndpoints,
 	Mount,
 	Sandbox,
 	SandboxId,
@@ -78,7 +79,7 @@ const SettingsFields = {
 		described(
 			arr(HostPattern, { max: 200 }),
 			"The hosts its HTTP(S) requests may reach (`*` matches any text, `*` alone every public host); `[]`: no " +
-				"network. Only HTTP and HTTPS leave the sandbox.",
+				"public hosts. Private endpoints are separate and only people can change them.",
 		),
 	),
 	memory: opt(described(int({ min: 256, max: 65_536 }), "Memory in MiB.")),
@@ -100,6 +101,7 @@ const SandboxInfo = obj({
 						"hosts. The values are in Pi's vault, never shown.",
 				),
 				allowedHosts: arr(HostPattern),
+				internalEndpoints: InternalEndpoints,
 				memory: int(),
 				cpus: int(),
 				disk: int(),

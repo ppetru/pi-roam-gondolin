@@ -33,9 +33,9 @@ loaded as it is installed (`chord.external`), not bundled. See "Requirements" fo
    variable holds only a placeholder; Gondolin puts the real value into the HTTPS requests to the secret's hosts on
    the way out (headers, Basic auth included), and every other host gets the placeholder.
 4. **Network**: the allowed hosts, one per line, prefilled with the defaults below; trim or extend them, or **Use the
-   default hosts** again. Empty: no network at all. Only HTTP and HTTPS leave the VM (each request's host is checked,
-   internal addresses are blocked, TLS is intercepted with Gondolin's CA, which the guest trusts), so git works over
-   HTTPS, not SSH.
+   default hosts** again. These patterns allow public hosts only. For a service on a private network use
+   **Private services** [as described below](#private-services). Leave both lists empty for no HTTP(S) access.
+   Gondolin intercepts TLS with a CA that the guest trusts. Git works over HTTPS, not SSH.
 5. **Size**: memory (2048 MiB), processors (2), system disk (8 GiB), and stop after idle minutes (15; 0 keeps it
    running while Pi runs).
 6. **Start** in its Settings (or just use it: the first use starts it). The state says what happens: Downloading the
@@ -47,6 +47,33 @@ loaded as it is installed (`chord.external`), not bundled. See "Requirements" fo
 
 Settings also has **Restart**, **Stop now** and **Reset system disk** (a new system disk from the image: what was
 installed in it goes). Changing what the VM runs (folders, secrets, network, size) restarts it at its next use.
+
+### Private services
+
+To let a sandbox use an internal Git server or package cache, open its **Settings → Network → Private services**.
+Enter one line per destination, for example:
+
+```text
+https://git.example:443=10.0.0.2
+http://cache.example:8080=192.168.10.5
+```
+
+The part after `=` is an **address check**, not a DNS override. The machine running Gondolin must already
+resolve the name to that address. In the sandbox use the normal URL, e.g. `curl http://cache.example:8080/`.
+You don't need to add the name to **Allowed hosts**. Saving a change stops the VM; the next use restarts it.
+Remove a line and save to revoke access.
+
+- Use an exact DNS name, an explicit port (even 443), and an RFC 1918 IPv4 address. Up to 32 entries.
+  No wildcards, credentials, paths, loopback, link-local or IPv6. No private services by default.
+- For a listed name, the protocol, port and resolved address must match a line, even with `*` in **Allowed hosts**.
+  A different name pointing to the same private address gets no access from this rule.
+- This grants access to the **whole HTTP(S) service** from the VM, not just reads or a single URL path.
+  Check which operations it exposes and whether it trusts requests from the host. Prefer HTTPS and scoped
+  credentials. The address check does not encrypt HTTP or authenticate the service.
+- The normal sandbox setup permissions apply. People can edit these entries; agents cannot add or change
+  them through sandbox tools. Anyone who can work in the sandbox can use the configured services.
+
+### Default public hosts
 
 Default hosts: `registry.npmjs.org`, `registry.yarnpkg.com`, `repo.yarnpkg.com`, `nodejs.org`, `jsr.io`,
 `deno.land`, `pypi.org`, `files.pythonhosted.org`, `dl-cdn.alpinelinux.org`, `crates.io`, `index.crates.io`,
@@ -121,7 +148,7 @@ With the tools, what agents may do with a sandbox is its two ticks for them, bot
 only work in a sandbox neither read nor change it, nor disable, move or delete it.
 
 - `config` (Inspect): its settings (folders, secrets' names and
-  hosts, never their values, allowed hosts, size, idle minutes), its VM's state and last problem, and whether you may
+  hosts, never their values, allowed hosts, private services, size, idle minutes), its VM's state and last problem, and whether you may
   manage it.
 - `configure`, `make`, `start`, `stop`, `restart`, `reset`, `try_it` (Manage).
   `configure`, `make` and `reset` also need Work on This device where you are, checked on the server as Use is for
@@ -166,6 +193,9 @@ The guest runs pi-env's daemon for Linux, statically linked (Alpine has no glibc
   same on every backend (krun on Linux and macOS, QEMU). Tests check the list the daemon receives for every VM a
   sandbox starts, and on Linux that a VM with no host allowed gets no answer from `http://1.1.1.1` or
   `https://example.com`.
+- Private service exceptions use Gondolin's `allowedInternalHosts` with internal blocking still on. Because that
+  setting applies to all ports, an `isIpAllowed` callback also checks the exact endpoint. Only sandboxes with
+  configured private services need this callback. The separate VM that prepares a new system disk gets no grants.
 - Secrets never enter the guest: only placeholders do. Their values stay in Pi's vault and in the server's memory for
   a VM's start.
 - A sandbox can't link in Pi's own data or state folders, or a folder holding them.

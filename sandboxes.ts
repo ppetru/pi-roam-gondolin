@@ -466,7 +466,12 @@ function networkOf(
 			return value === undefined ? [] : [[name, { hosts: [...hosts], value }]];
 		}),
 	);
-	const { httpHooks, env } = policyOf(gondolin.createHttpHooks, settings.allowedHosts, secrets);
+	const { httpHooks, env } = policyOf(
+		gondolin.createHttpHooks,
+		settings.allowedHosts,
+		secrets,
+		settings.internalEndpoints,
+	);
 	return { options: { httpHooks, env }, sandbox: {} };
 }
 

@@ -115,7 +115,11 @@ it("starts every VM of a sandbox (its system disk's, its own) with an explicit l
 	const start = (sandbox: string, settings: SandboxSettings) =>
 		sandboxes.start(sandbox, async () => ({ settings, mounts: [], secrets: {}, label: "test" }));
 	await start("none", { ...DEFAULT_SETTINGS, allowedHosts: [] });
-	await start("some", { ...DEFAULT_SETTINGS, allowedHosts: ["example.com"] });
+	await start("some", {
+		...DEFAULT_SETTINGS,
+		allowedHosts: ["example.com"],
+		internalEndpoints: ["http://cache.example:8080=172.16.0.1"],
+	});
 	await sandboxes.close();
 	// Each sandbox: its system disk's VM, then its own.
 	assert.equal(created.length, 4);
@@ -125,5 +129,21 @@ it("starts every VM of a sandbox (its system disk's, its own) with an explicit l
 		assert.ok(list !== undefined && list.length > 0 && !list.includes("*"), JSON.stringify(list));
 	}
 	assert.deepEqual(daemonList(created[1]!.httpHooks), [DENY_ALL_HOST]);
-	assert.deepEqual(daemonList(created[3]!.httpHooks), ["example.com"]);
+	assert.deepEqual(daemonList(created[2]!.httpHooks), [DENY_ALL_HOST]);
+	assert.deepEqual(daemonList(created[3]!.httpHooks), ["example.com", "cache.example"]);
+});
+
+it("pins a private service to an exact protocol, name, address and port even with public *", async () => {
+	const { httpHooks } = policyOf(gondolin.createHttpHooks, ["*"], {}, ["https://Git.Example:443=10.0.0.2"]);
+	const dest = { hostname: "git.example", protocol: "https" as const, family: 4 as const, ip: "10.0.0.2", port: 443 };
+	const ask = httpHooks.isIpAllowed!;
+	assert.equal(await ask(dest), true);
+	assert.equal(await ask({ ...dest, hostname: "other.example" }), false);
+	assert.equal(await ask({ ...dest, protocol: "http" }), false);
+	assert.equal(await ask({ ...dest, port: 8080 }), false);
+	assert.equal(await ask({ ...dest, ip: "10.0.0.3" }), false);
+	assert.equal(await ask({ ...dest, ip: "93.184.215.14" }), false);
+	assert.equal(await ask({ ...dest, hostname: "api.example", ip: "93.184.215.14" }), true);
+	assert.equal(await policyOf(gondolin.createHttpHooks, ["*"]).httpHooks.isIpAllowed!(dest), false);
+	assert.throws(() => policyOf(gondolin.createHttpHooks, [], {}, ["*"]), /invalid private endpoint/);
 });

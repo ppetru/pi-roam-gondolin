@@ -6,6 +6,7 @@ import { realpath, stat } from "node:fs/promises";
 import { posix } from "node:path";
 import { invalid } from "@earendil-works/pi-roam/v1";
 import type { Mount, SandboxSettings, SettingsChange } from "./contract.ts";
+import { internalEndpoint } from "./internal.ts";
 import { messages } from "./messages.ts";
 
 /** Where pi-env's daemon is linked in, read-only, in every sandbox. */
@@ -40,6 +41,10 @@ const RESERVED_NAMES = new Set(["HOME", "USER", "LOGNAME", "SHELL", "PATH", "LAN
  * share a name or one takes a name the guest or Gondolin needs.
  */
 export function normalSettings(settings: SettingsChange): SettingsChange {
+	for (const text of settings.internalEndpoints ?? []) {
+		if (!internalEndpoint(text))
+			throw invalid("args", "gondolin: invalid private endpoint", { message: messages.message("badEndpoint") });
+	}
 	const names = new Set<string>();
 	for (const { name } of settings.secrets) {
 		if (RESERVED_NAMES.has(name) || name.startsWith("GONDOLIN_")) {
@@ -61,6 +66,7 @@ export function normalSettings(settings: SettingsChange): SettingsChange {
 		})),
 		secrets: settings.secrets.map((secret) => ({ ...secret, hosts: lowerUnique(secret.hosts) })),
 		allowedHosts: lowerUnique(settings.allowedHosts),
+		...(settings.internalEndpoints ? { internalEndpoints: lowerUnique(settings.internalEndpoints) } : {}),
 	};
 }
 
