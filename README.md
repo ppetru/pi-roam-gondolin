@@ -74,7 +74,7 @@ and default locations first; hiding a picker is not a permission rule.
   endpoint. A worker-start hook checks the actual session's parent and agent grants, creates a sandbox with
   a stable key in the session and sets its location to `/root` before the worker runs. An attachment part
   keeps the composer waiting for Files during setup (up to 30 seconds); only Files receives the upload.
-- The sandbox starts with the plugin's default settings, **no linked folders, private services or secrets**.
+- Without a profile the sandbox starts with the plugin's default settings, **no linked folders, private services or secrets**.
   The server's configured remote default applies in remote mode. No one needs Use of This device to start
   an ordinary session here. Manual setup and reconfiguration still require it.
 - The unit is a **Roam session**, not a tab, person or individual conversation branch. Collaborators,
@@ -94,6 +94,40 @@ Check the transcript before sending again.
 session worker to start there can cause provisioning, including by opening a session. Apply quotas and
 monitor storage. This is a startup check, not an ongoing ACL enforcer. Restrict changes to machines, sharing,
 project membership and moves with Roam's own permissions. Do not rely on it for mutually untrusted tenants.
+
+### Server-managed session profiles
+
+An optional JSON array in `PI_ROAM_GONDOLIN_PROFILES` sets different defaults for different opted-in
+projects. It never grants provisioning on its own. For example, on a server with a cached custom image:
+
+```sh
+export PI_ROAM_GONDOLIN_PROJECTS='11111111-2222-4333-8444-555555555555,22222222-2222-4333-8444-555555555555'
+export PI_ROAM_GONDOLIN_PROFILES='[
+  {"project":"11111111-2222-4333-8444-555555555555",
+   "imageBuildId":"1d86e7c2-9d2d-52ba-9985-152b988442a3",
+   "cpus":2,"memory":2048,"disk":8,"idleMinutes":15,
+   "allowedHosts":["cache.nixos.org"],"internalEndpoints":["https://git.example:443=10.0.0.2"]},
+  {"project":"22222222-2222-4333-8444-555555555555","allowedHosts":[]}
+]'
+```
+
+Only `project` is required. Each ID must occur at most once and be enabled in `PI_ROAM_GONDOLIN_PROJECTS`.
+The server validates these settings at startup. No credentials, paths, folder links or launcher commands
+in profiles. A profile applies to **new automatic sandbox assignments**. It does not adopt machines created
+before that profile existed, nor does it affect manually created machines.
+
+- Image and sizing are creation defaults. `memory` is MiB, `disk` is GiB. Without a build ID the server's
+  normal local or remote default applies. Remote images must still be approved on that host. Keep older
+  images available for the sessions that use them.
+- Network access is **deployment policy**, including for existing profiled sessions. Restart Pi to change
+  it. `allowedHosts` replaces the default public list, `[]` allows none. `internalEndpoints` defaults to
+  none. These grants are for everyone who can use the sandbox; do not broaden them without considering
+  old work and guest startup files. Removing a profile blocks its existing sandboxes from starting; keep
+  the profile with empty allow-lists instead to keep working offline.
+- Settings are read-only for a profiled sandbox. Its session, original project, local machine placement and
+  session agent's Work must still match. Losing that scope stops the VM. Moving a session is not a profile
+  migration. Restore the original placement to use it again. As with other sharing changes, stop work before
+  changing access: stopping compute is not an instantaneous network firewall or a way to recall copied data.
 
 ## Remote execution
 

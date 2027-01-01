@@ -4,6 +4,7 @@ import { gondolinPlugin } from "./plugin.ts";
 
 export const messages = gondolinPlugin.messages({
 	en: {
+		profileManaged: "Session profile: settings managed by the server.",
 		noSandboxUpload: "The sandbox is not ready to receive files.",
 		imageLabel: "Image build ID (optional)",
 		imageHint:
@@ -131,6 +132,7 @@ export const messages = gondolinPlugin.messages({
 		toolMake: "Make sandboxes",
 	},
 	de: {
+		profileManaged: "Sitzungsprofil: Einstellungen werden vom Server verwaltet.",
 		noSandboxUpload: "Die Sandbox kann noch keine Dateien empfangen.",
 		imageLabel: "Build-ID des Images (optional)",
 		imageHint:

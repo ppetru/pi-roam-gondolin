@@ -19,9 +19,11 @@ import {
 	oneOf,
 	opt,
 	Problem,
+	SessionId,
 	type Static,
 	str,
 	union,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
@@ -101,7 +103,9 @@ export const DEFAULT_ALLOWED_HOSTS: readonly string[] = [
  * public hosts and pinned private services its HTTP(S) requests may reach, its memory (MiB), processors,
  * system disk (GiB), and the minutes it stays up unused (0: until Pi stops). Without a build ID the plugin supplies its standard image.
  */
+export const ProfileBinding = opt(obj({ project: WorkspaceId, session: SessionId }));
 export const SandboxSettings = obj({
+	profile: ProfileBinding,
 	remoteId: RemoteId,
 	imageBuildId: ImageBuildId,
 	mounts: arr(Mount, { max: 32 }),

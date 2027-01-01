@@ -13,6 +13,8 @@ import {
 	forbidden,
 	invalid,
 	type PiRoamPrincipal,
+	sessionOf,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -25,16 +27,18 @@ import {
 	reconnectMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { Sandbox, type SandboxId, type SettingsChange } from "./contract.ts";
+import { Sandbox, type SandboxId, type SandboxSettings, type SettingsChange } from "./contract.ts";
 import { localImage } from "./image.ts";
 import { messages } from "./messages.ts";
+import { gondolinPlugin } from "./plugin.ts";
+import { effective, type Profiles, sessionInput } from "./profiles.ts";
 import { checkRemote, remoteOf } from "./remote.ts";
 import { GondolinRuntime } from "./runtime.ts";
 import { keptSettings, sameVm } from "./settings.ts";
 import { GondolinStore, settingsOf } from "./store.ts";
 
 /** Serves the sandbox kind on `host`. */
-export function serveSandbox(host: FacetHost<PiRoamPrincipal>): void {
+export function serveSandbox(host: FacetHost<PiRoamPrincipal>, profiles: Profiles): void {
 	thingServer(host, Sandbox, {
 		// Device policy may restrict making machines (`make`, by the kind's entry or the machines' interface).
 		policy: { restrict: {} },
@@ -46,11 +50,12 @@ export function serveSandbox(host: FacetHost<PiRoamPrincipal>): void {
 			const vm = store.vms.at(thing);
 			return {
 				status: machineStatus(self, thing),
-				settings: () => self.derive([settings], ([value]) => value),
+				settings: () => self.derive([settings], ([value]) => effective(value, profiles)),
 				vm: () => self.derive([vm], ([value]) => value),
 				configure: async ({ settings: wanted }, ctx) => {
 					await usesThisDevice(caller, workspace, ctx);
 					const before = await settingsOf(store, thing, ctx);
+					if (before.profile) throw forbidden("gondolin: server-managed session profile");
 					const { changed } = await keep(thing, wanted, caller, ctx);
 					const after = await settingsOf(store, thing, ctx);
 					if (changed || !sameVm(before, after)) {
@@ -82,9 +87,20 @@ export function serveSandbox(host: FacetHost<PiRoamPrincipal>): void {
 				},
 			};
 		},
-		making: async ({ thing, workspace, input, by }, ctx) => {
+		making: async ({ thing, workspace, input: requested, by }, ctx) => {
+			let input = requested;
 			const caller = callerOf(by);
 			await usesThisDevice(caller, workspace, ctx);
+			// Only a server-side make by this plugin may bind a profile. No caller-supplied profile IDs.
+			let profile: SandboxSettings["profile"];
+			if (profiles.size && by.kind === "plugin" && by.plugin === gondolinPlugin.name) {
+				const project = (await ctx.get(Workspace, { workspace })).info.value.parent;
+				const configured = project ? profiles.get(project) : undefined;
+				if (project && configured) {
+					profile = { project, session: sessionOf(workspace) };
+					input = sessionInput(configured);
+				}
+			}
 			const remote = remoteOf();
 			if (input.imageBuildId !== undefined) {
 				if (caller.kind === "agent")
@@ -100,7 +116,7 @@ export function serveSandbox(host: FacetHost<PiRoamPrincipal>): void {
 				}
 			}
 			const imageBuildId = input.imageBuildId ?? remote?.images[0];
-			await keep(thing, input.settings, caller, ctx, imageBuildId, remote?.id);
+			await keep(thing, input.settings, caller, ctx, imageBuildId, remote?.id, profile);
 			if (remote) await (await ctx.get(GondolinRuntime, {})).initialize({ sandbox: thing }, ctx);
 			// The image, fetched or built once, is ready by the first use more often than not.
 			if (!remote && input.imageBuildId === undefined) await (await ctx.get(GondolinRuntime, {})).prepare(ctx);
@@ -129,14 +145,19 @@ async function keep(
 	ctx: Ctx<PiRoamPrincipal>,
 	imageBuildId?: string,
 	remoteId?: string,
+	profile?: SandboxSettings["profile"],
 ): Promise<{ readonly changed: boolean }> {
 	const runtime = await ctx.get(GondolinRuntime, {});
 	const store = await ctx.get(GondolinStore, {});
 	const vault = await ctx.get(Secrets, {});
-	if ("imageBuildId" in wanted || "remoteId" in wanted)
+	if ("profile" in wanted || "imageBuildId" in wanted || "remoteId" in wanted)
 		throw forbidden("gondolin: placement is not an editable setting");
 	const change = await runtime.check({ settings: wanted }, ctx);
-	const placement = { ...(imageBuildId ? { imageBuildId } : {}), ...(remoteId ? { remoteId } : {}) };
+	const placement = {
+		...(profile ? { profile } : {}),
+		...(imageBuildId ? { imageBuildId } : {}),
+		...(remoteId ? { remoteId } : {}),
+	};
 	checkRemote(remoteOf(), { ...(await settingsOf(store, thing, ctx)), ...placement, mounts: change.mounts });
 	const before = new Map(((await store.tokens.get(thing, ctx))?.tokens ?? []).map(({ name, token }) => [name, token]));
 	const tokens: { name: string; token: string }[] = [];

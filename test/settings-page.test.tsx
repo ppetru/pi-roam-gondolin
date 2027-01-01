@@ -2,7 +2,7 @@
 // line read into a mount), a line the server would refuse held with its words, and Stop. Run with `npm run test:page`.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { type MakeState, useThing } from "@earendil-works/pi-roam/v1/web";
@@ -252,5 +252,16 @@ it("explains which files survive a remote stop", async () => {
 		RUNNING,
 	);
 	await on.screen.findByText(/Remote host: build-box.*Only \/root and linked folders persist/);
+	assert.deepEqual(on.errors, []);
+});
+
+it("marks profile settings as server managed even for a sandbox editor", async () => {
+	const on = await opened(
+		{ ...DEFAULT_SETTINGS, profile: { project: pi, session: sessionOf(ids.workspace("session")) } },
+		RUNNING,
+	);
+	await on.screen.findByText(/Session profile: settings managed by the server/);
+	assert.equal(document.querySelector("[data-gondolin-save]"), null);
+	assert.ok(document.querySelector("[data-gondolin-stop]"));
 	assert.deepEqual(on.errors, []);
 });

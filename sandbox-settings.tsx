@@ -66,15 +66,16 @@ export function SandboxSettingsPart({
 						: t("imageSelected", settings.imageBuildId)}
 				</Text>
 			) : null}
+			{settings.profile ? <Text data-gondolin-profile>{t("profileManaged")}</Text> : null}
 			<SandboxFields
-				disabled={edit === undefined || action.pending}
+				disabled={!!settings.profile || edit === undefined || action.pending}
 				draft={shown}
 				onChange={(next) => {
 					setSaved(false);
 					setDraft(next);
 				}}
 			/>
-			{edit === undefined ? null : (
+			{settings.profile || edit === undefined ? null : (
 				<Stack align="stretch" gap="xSmall">
 					{read.kind === "wrong" ? <ErrorLine text={text(read.message)} /> : null}
 					<ErrorLine text={action.error} />

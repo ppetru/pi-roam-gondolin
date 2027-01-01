@@ -46,6 +46,8 @@ export type StartSpec = {
 	readonly mounts: readonly Mount[];
 	readonly secrets: Readonly<Record<string, string>>;
 	readonly label: string;
+	/** Establish the boot's authority before launch; call stop if it goes away. */
+	readonly guard?: (signal: AbortSignal, stop: () => void) => Promise<void>;
 };
 
 /** What the sandboxes are made with. */
@@ -94,6 +96,7 @@ type Channel = {
 /** One sandbox's VM while it runs or starts, with its channels. */
 type Running = {
 	readonly started: Promise<VM>;
+	readonly life: AbortController;
 	/** Its settings, once its start read them. */
 	settings: SandboxSettings | undefined;
 	readonly channels: Set<Channel>;
@@ -176,6 +179,7 @@ export class Sandboxes {
 		const running = this.#running.get(sandbox);
 		if (running === undefined || running.stopping) return this.#stopped.get(sandbox);
 		running.stopping = true;
+		running.life.abort();
 		for (const channel of running.channels) channel.end("The sandbox stopped");
 		const done = (async () => {
 			try {
@@ -256,9 +260,16 @@ export class Sandboxes {
 			await stopped;
 		}
 		const running: Running = {
+			life: new AbortController(),
 			started: Promise.resolve(this.#stopped.get(sandbox))
 				.then(() => spec())
-				.then((start) => {
+				.then(async (start) => {
+					if (start.guard) {
+						await start.guard(running.life.signal, () => {
+							if (this.#running.get(sandbox) === running) void this.stop(sandbox);
+						});
+						if (running.stopping) throw new Error("gondolin: session profile no longer applies");
+					}
 					running.settings = start.settings;
 					return this.#start(sandbox, start, running);
 				}),
@@ -275,6 +286,7 @@ export class Sandboxes {
 					this.#options.onState(sandbox, { phase: "running", since: this.#now(), problem: null });
 			},
 			(error: unknown) => {
+				running.life.abort();
 				if (this.#running.get(sandbox) === running) this.#running.delete(sandbox);
 				this.#options.onState(sandbox, {
 					phase: "stopped",

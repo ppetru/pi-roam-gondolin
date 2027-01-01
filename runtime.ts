@@ -29,6 +29,7 @@ import {
 	union,
 	until,
 	untilAborted,
+	Workspace,
 	WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
@@ -42,6 +43,7 @@ import { guestArchOf, IMAGE_BASE_URL, IMAGE_RELEASES, SandboxImage } from "./ima
 import { messages } from "./messages.ts";
 import { Target } from "./own.ts";
 import { gondolinPlugin } from "./plugin.ts";
+import { effective, type Profiles } from "./profiles.ts";
 import { type OpenChannel, Relay, type Ticketed } from "./relay.ts";
 import { remoteOf } from "./remote.ts";
 import { Sandboxes, type StartSpec } from "./sandboxes.ts";
@@ -107,8 +109,31 @@ export function works(
 /** A ticket's holder: what the relay keeps for it, and an agent's live Work. */
 type Ticket = Ticketed & { readonly work: Reference<typeof SandboxHolder> | undefined };
 
+// Do not carry profile authority with a moved sandbox or session. Follow its original
+// placement and the session agent's Work for the whole boot, including time spent idle.
+const ProfileScope = gondolinPlugin.local("profile-scope", {
+	version: 1,
+	params: { machine: SandboxId, session: SessionId, project: WorkspaceId },
+	members: { active: bool() },
+});
+
 /** Serves `GondolinRuntime` and `SandboxHolder` on `host`. */
-export function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
+export function serveRuntime(host: FacetHost<PiRoamPrincipal>, profiles: Profiles): void {
+	host.serve(ProfileScope, ({ machine, session, project }, self) => {
+		const caller = { kind: "agent", session } as const;
+		const place = self.get(Workspace, { workspace: session });
+		const answers = givesTo(self, session, caller);
+		return {
+			active: self.derive(
+				[place.info, answers],
+				([info, grants]) =>
+					info.present &&
+					info.parent === project &&
+					grants[machine]?.depth === 0 &&
+					works(grants, machine, caller),
+			),
+		};
+	});
 	host.serve(SandboxHolder, ({ workspace, machine, session }, self) => {
 		const caller = { kind: "agent", session } as const;
 		const answers = givesTo(self, workspace, caller);
@@ -130,7 +155,10 @@ export function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 		const spec = async (sandbox: SandboxId): Promise<StartSpec> => {
 			const ctx = await live.promise;
 			// The defaults while no setting differs from them (a document holds no value then).
-			const settings = await settingsOf(store, sandbox, ctx);
+			const settings = effective(await settingsOf(store, sandbox, ctx), profiles);
+			const { profile } = settings;
+			if (profile && !profiles.has(profile.project))
+				throw new Error("gondolin: session profile no longer configured");
 			const mounts = await checkedMounts(settings, await hidden());
 			// The values, for this start only: read from the vault, handed to Gondolin's policy, never kept here.
 			const kept = (await store.tokens.get(sandbox, ctx))?.tokens ?? [];
@@ -143,7 +171,21 @@ export function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 					ctx,
 				);
 			}
-			return { settings, mounts, secrets, label: `pi-roam sandbox ${sandbox}` };
+			const start = { settings, mounts, secrets, label: `pi-roam sandbox ${sandbox}` };
+			if (!profile) return start;
+			const guard = async (signal: AbortSignal, stop: () => void) => {
+				const scope = await ctx.get(ProfileScope, { machine: sandbox, ...profile });
+				if (!scope.active.value || signal.aborted) {
+					scope.release();
+					throw new Error("gondolin: session profile no longer applies");
+				}
+				void until(scope.active, (active) => !active, withAbortSignal(signal, ctx))
+					.then(stop, () => {
+						if (!signal.aborted) stop();
+					})
+					.finally(() => scope.release());
+			};
+			return { ...start, guard };
 		};
 		const image = new SandboxImage({
 			builder: gondolin,

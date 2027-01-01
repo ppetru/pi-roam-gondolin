@@ -39,6 +39,7 @@ import {
 	ImageBuildId,
 	InternalEndpoints,
 	Mount,
+	ProfileBinding,
 	RemoteId,
 	Sandbox,
 	SandboxId,
@@ -105,6 +106,7 @@ const SandboxInfo = obj({
 				allowedHosts: arr(HostPattern),
 				imageBuildId: ImageBuildId,
 				remoteId: RemoteId,
+				profile: ProfileBinding,
 				internalEndpoints: InternalEndpoints,
 				memory: int(),
 				cpus: int(),
@@ -324,7 +326,7 @@ export function changed(
 		}
 	}
 	const defined = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
-	const { remoteId: _remote, imageBuildId: _build, ...editable } = now;
+	const { profile: _profile, remoteId: _remote, imageBuildId: _build, ...editable } = now;
 	return {
 		...editable,
 		...defined,

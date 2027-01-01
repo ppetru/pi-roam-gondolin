@@ -51,8 +51,7 @@ export function managed(projects: ReadonlySet<string>, place: Place): boolean {
 }
 
 /** A browser can learn whether to wait for Files. It cannot request a sandbox or supply its settings. */
-export function serveSessionSandboxes(host: FacetHost<PiRoamPrincipal>) {
-	const projects = managedProjects(process.env.PI_ROAM_GONDOLIN_PROJECTS);
+export function serveSessionSandboxes(host: FacetHost<PiRoamPrincipal>, projects: ReadonlySet<string>) {
 	const yes = allow({});
 	const no = deny("gondolin: not a session reader");
 	host.serve(
