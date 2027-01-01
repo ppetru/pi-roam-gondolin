@@ -37,6 +37,9 @@ fresh boots of its remote session VMs. Keep their files and the original pin; do
 **[Work and scratch](#work-and-scratch-folders).** Start in a persistent work folder and put temporary
 files and common tool caches on the disposable guest disk. Optional on remote project profiles.
 
+**[Git in remote homes](#git-in-a-remote-home).** Create commits and clone repositories without running
+the controller as root or making read-only Git objects writable.
+
 **[Private TCP services](#raw-tcp-for-a-project).** Let a normal client like `psql` reach one approved
 address and port, with permissions enforced by the service. In testing a read-only PostgreSQL role could
 run an aggregate query but not delete rows. Another project could not reach the database.
