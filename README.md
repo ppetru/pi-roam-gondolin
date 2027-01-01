@@ -1,8 +1,8 @@
 # Gondolin sandboxes
 
 A Pi Roam plugin: a **Gondolin sandbox** is a machine whose agents work inside a Linux micro-VM
-([Gondolin](https://github.com/earendil-works/gondolin), Earendil's local sandbox) on the machine your Pi runs on
-(This device). The VM sees only the folders you link in, reaches only the hosts you allow, and gets your secrets only
+([Gondolin](https://github.com/earendil-works/gondolin), Earendil's local sandbox) on This device by default, or on a trusted
+remote host configured by the operator. The VM sees only the folders you link in, reaches only the hosts you allow, and gets your secrets only
 as placeholders. A session's coding tools, terminals and Files work in it as they do on This device or an SSH host.
 
 ## What this fork adds
@@ -19,10 +19,15 @@ client is needed. Leave the field empty to keep upstream's network behavior.
 Import a compatible Gondolin build on the server and paste its ID when creating the sandbox. Each sandbox
 keeps its own changes. Leave the field blank for the original Alpine image.
 
+**[Remote execution](#remote-execution)** runs the VM on a trusted host without giving the Pi server KVM
+access. Each start uses a fresh system disk; `/root` and uploads stay on Pi. Local mode keeps its previous
+disk behavior. The two modes are not interchangeable for a saved sandbox.
+
 **Status:** tested on Linux x86_64 KVM with the default image and a custom build containing Nix. The tests
 covered private HTTP access and revocation, restarting with a missing build, recovery after restoring the image and
-reset. This fork runs VMs locally. It does **not** bundle a Nix image, allocate a new VM for every conversation
-or implement remote hosting.
+reset. The remote test used SSH over loopback with KVM denied to the Pi server. Files and uploads survived
+both a daemon failure during a write and a controller restart. Not a physical two-host benchmark. This fork
+does **not** bundle a Nix image or automatically allocate a VM per conversation.
 
 **Compatibility:** the plugin ID is the same as upstream's. Use one or the other, not both. Try this on a
 separate Pi first; changing back with fork-specific settings has not been tested. Roam 1.12 worked for
