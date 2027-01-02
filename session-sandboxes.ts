@@ -94,7 +94,7 @@ export function serveSessionSandboxes(
 		const refusals = (server as { WorkerRefusals?: Registry<Table, Table> }).WorkerRefusals;
 		const table = self.writable<Table>({});
 		if (refusals) self.contribute(refusals, table);
-		// A refusal returns the handed send to its source. Don't pin a repaired session
+		// Roam returns a refused send to a draft. Don't pin a repaired session
 		// closed permanently. Removing the notice never submits or retries a message.
 		const timers = new Map<SessionId, NodeJS.Timeout>();
 		self.open(

@@ -117,12 +117,14 @@ unavailable. It does not lift a stop, reserve a slot, guarantee ordering, or int
 In a two-slot test on Roam 1.12 the first send waited over 30 seconds, then completed with one upload
 and one worker command after a slot was freed. No reload or second Send.
 
-**If the session sandbox fails to start**, go back in the same tab and check the original composer.
-On Roam 1.12 the plugin reports a fresh VM startup failure after two quick placement retries through
-`WorkerRefusals`. Roam can then return a pending first message and its held files to their source.
-Check the text and attachments before pressing Send again after service returns. Sending again from a
-project makes a **new session**; the first, empty session is not removed. The refusal on the first
-session clears after a minute. It does not submit anything. No command, upload or message is replayed.
+**If the session sandbox fails to start**, keep this tab open. On Roam 1.12 the plugin reports a
+fresh VM startup failure after two quick placement retries through `WorkerRefusals`. The refusal
+clears after a minute. This does not submit anything. No command, upload or message is replayed.
+
+- **First message with held files:** go Back in this tab. Check the draft and files in the original
+  composer. Pressing Send again from a project makes a **new session**; the first session remains.
+- **Text only:** once Roam knows the conversation, it can return the draft to that conversation
+  instead. Reopen the session in the same tab after service returns and check there before resending.
 
 This is not durable draft storage. Keep your original files and copy your draft before reloading. The
 notice does not cover every setup error, a hung launch, or the loss of a running VM. Roam 1.11 lacks

@@ -5,7 +5,7 @@ import { gondolinPlugin } from "./plugin.ts";
 export const messages = gondolinPlugin.messages({
 	en: {
 		placementFailed:
-			"The session sandbox couldn’t start. If you just sent a message, go back in this tab to check your draft before trying again.",
+			"The session sandbox couldn’t start. For a first message with files, go back in this tab to check your draft. For text only, reopen this session in a minute and check the draft here.",
 		capacity: "All sandbox slots are in use. Try again when a sandbox stops.",
 		tcpProfile: (hosts: string) => `Raw TCP (no HTTP filtering or secret substitution): ${hosts}`,
 		profileManaged: "Session profile: settings managed by the server.",
@@ -137,7 +137,7 @@ export const messages = gondolinPlugin.messages({
 	},
 	de: {
 		placementFailed:
-			"Die Sandbox der Sitzung konnte nicht starten. Wenn du gerade eine Nachricht gesendet hast, gehe in diesem Tab zurück und prüfe deinen Entwurf vor dem nächsten Versuch.",
+			"Die Sandbox der Sitzung konnte nicht starten. Bei einer ersten Nachricht mit Dateien gehe in diesem Tab zurück und prüfe den Entwurf. Bei reinem Text öffne diese Sitzung in einer Minute erneut und prüfe den Entwurf hier.",
 		capacity: "Alle Sandbox-Plätze sind belegt. Versuche es erneut, sobald eine Sandbox stoppt.",
 		tcpProfile: (hosts: string) => `Direktes TCP (ohne HTTP-Filter oder Ersetzung von Geheimnissen): ${hosts}`,
 		profileManaged: "Sitzungsprofil: Einstellungen werden vom Server verwaltet.",
