@@ -212,7 +212,16 @@ async function assign(
 			input: { settings: { ...DEFAULT_SETTINGS, secrets: [] } },
 		},
 		ctx,
-	);
+	).catch((error: unknown) => {
+		// A failed make (including home allocation) has no VM state to inspect.
+		// Roam owns rollback of the keyed make. Return the draft only if this
+		// still is the same unplaced session; never retry the make or the send.
+		if (!ctx.abortSignal?.aborted && agent.location.value === null) {
+			check(false);
+			refuse(session);
+		}
+		throw error;
+	});
 	check(true);
 	const edit = withTicks(agent, "configure");
 	if (!edit) throw new Error("gondolin: cannot configure agent");

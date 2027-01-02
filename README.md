@@ -117,9 +117,10 @@ unavailable. It does not lift a stop, reserve a slot, guarantee ordering, or int
 In a two-slot test on Roam 1.12 the first send waited over 30 seconds, then completed with one upload
 and one worker command after a slot was freed. No reload or second Send.
 
-**If the session sandbox fails to start**, keep this tab open. On Roam 1.12 the plugin reports a
-fresh VM startup failure after two quick placement retries through `WorkerRefusals`. The refusal
-clears after a minute. This does not submit anything. No command, upload or message is replayed.
+**If the session sandbox fails to start**, keep this tab open. On Roam 1.12 the plugin uses
+`WorkerRefusals` when it cannot create the sandbox (including a failed home allocation), or when a
+fresh VM start fails after two quick placement retries. Creation itself is not retried by the plugin.
+The refusal clears after a minute. This does not submit anything. No command, upload or message is replayed.
 
 - **First message with held files:** go Back in this tab. Check the draft and files in the original
   composer. Pressing Send again from a project makes a **new session**; the first session remains.
