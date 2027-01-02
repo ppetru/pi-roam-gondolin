@@ -9,13 +9,16 @@ import {
 	deny,
 	type FacetHost,
 	idOf,
+	type MessageData,
 	type PiRoamPrincipal,
+	type Registry,
 	type SessionId,
 	ThingsList,
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import * as server from "@earendil-works/pi-roam/v1/server";
 import {
 	callerKey,
 	Gives,
@@ -28,6 +31,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind, type AgentThingId, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { DEFAULT_SETTINGS, Sandbox, type VmState } from "./contract.ts";
+import { messages } from "./messages.ts";
 import { SessionSandboxSetup } from "./own.ts";
 import { gondolinPlugin } from "./plugin.ts";
 import type { Profiles } from "./profiles.ts";
@@ -85,18 +89,50 @@ export function serveSessionSandboxes(
 	if (!projects.size) return;
 	contribute(host, gondolinPlugin.id("session-sandboxes"), (self) => {
 		const runtime = self.registry(ServerRuntime);
+		// Roam 1.12 added this registry. Older servers retain their previous behavior.
+		type Table = Readonly<Record<SessionId, MessageData>>;
+		const refusals = (server as { WorkerRefusals?: Registry<Table, Table> }).WorkerRefusals;
+		const table = self.writable<Table>({});
+		if (refusals) self.contribute(refusals, table);
+		// A refusal returns the handed send to its source. Don't pin a repaired session
+		// closed permanently. Removing the notice never submits or retries a message.
+		const timers = new Map<SessionId, NodeJS.Timeout>();
+		self.open(
+			async () => timers,
+			(held) => {
+				for (const t of held.values()) clearTimeout(t);
+				held.clear();
+			},
+		);
+		const clear = (id: SessionId) => {
+			const timer = timers.get(id);
+			if (!timer) return;
+			clearTimeout(timer);
+			timers.delete(id);
+			const { [id]: _, ...other } = table.value;
+			table.set(other);
+		};
+		const refuse = (id: SessionId) => {
+			if (!refusals) return;
+			clear(id);
+			timers.set(id, setTimeout(() => clear(id), 60_000).unref());
+			table.set({ ...table.value, [id]: messages.message("placementFailed") });
+		};
 		self.contribute(WorkerRunnerWraps, (inner) => ({
 			async start(address, context) {
 				const recover = () => runtime.value.sessions.recover(address);
 				await runtime.value.host.root(
-					(ctx) => assign(address.params.session, projects, profiles, ctx, recover),
+					(ctx) => assign(address.params.session, projects, profiles, ctx, recover, refuse),
 					context,
 				);
 				return inner.start(address, context);
 			},
 			stop: (session) => inner.stop(session),
 			retry: (session) => inner.retry(session),
-			remove: (session, ctx) => inner.remove(session, ctx),
+			remove: (session, ctx) => {
+				clear(session);
+				return inner.remove(session, ctx);
+			},
 			stored: (ctx) => inner.stored(ctx),
 			state: () => inner.state(),
 			pids: () => inner.pids(),
@@ -138,6 +174,7 @@ async function assign(
 	profiles: Profiles,
 	ctx: Ctx<PiRoamPrincipal>,
 	recover: () => void,
+	refuse: (session: SessionId) => void,
 ) {
 	const workspace = session;
 	const ws = await ctx.get(Workspace, { workspace });
@@ -202,10 +239,14 @@ async function assign(
 			// recover request made during start until the start fails. No pending queue,
 			// new browser call, or replay of a send, command or upload.
 			const sandbox = await ctx.get(Sandbox.contract, { workspace, thing: made.thing });
-			if (atCapacity(sandbox.vm?.value, started)) {
+			const state = sandbox.vm?.value;
+			if (atCapacity(state, started)) {
 				await delay(15_000, undefined, { signal: ctx.abortSignal });
 				check(true);
 				if (agent.location.value === null) recover();
+			} else if (placementFailure(state, started) && !ctx.abortSignal?.aborted && agent.location.value === null) {
+				check(true);
+				refuse(session);
 			}
 			throw error;
 		}
@@ -216,4 +257,14 @@ async function assign(
 /** Only a fresh slot refusal, never another launch error or an old problem on a saved machine. */
 export function atCapacity(state: VmState | undefined, started: number): boolean {
 	return state?.phase === "stopped" && state.since >= started && state.problem?.details === CAPACITY;
+}
+
+/** Only a fresh non-capacity VM failure, not a planned stop or a stale problem. */
+export function placementFailure(state: VmState | undefined, started: number): boolean {
+	return (
+		state?.phase === "stopped" &&
+		state.since >= started &&
+		state.problem !== null &&
+		state.problem.details !== CAPACITY
+	);
 }

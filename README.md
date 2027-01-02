@@ -116,11 +116,16 @@ unavailable. It does not lift a stop, reserve a slot, guarantee ordering, or int
 In a two-slot test on Roam 1.12 the first send waited over 30 seconds, then completed with one upload
 and one worker command after a slot was freed. No reload or second Send.
 
-**Other first-start failures:** the plugin retries placing the working folder twice. It never resubmits
-your message or replays your command. If the host stays down, Roam 1.12 may leave the first send waiting.
-Keep your original file and copy your draft before reloading. A reload can reopen the same sandbox once
-service is back, but it does not recover an unsent message or a pending browser attachment. Check the
-transcript before sending again.
+**If the session sandbox fails to start**, go back in the same tab and check the original composer.
+On Roam 1.12 the plugin reports a fresh VM startup failure after two quick placement retries through
+`WorkerRefusals`. Roam can then return a pending first message and its held files to their source.
+Check the text and attachments before pressing Send again after service returns. Sending again from a
+project makes a **new session**; the first, empty session is not removed. The refusal on the first
+session clears after a minute. It does not submit anything. No command, upload or message is replayed.
+
+This is not durable draft storage. Keep your original files and copy your draft before reloading. The
+notice does not cover every setup error, a hung launch, or the loss of a running VM. Roam 1.11 lacks
+`WorkerRefusals`; a first message can remain pending there. Check the transcript before sending again.
 
 **Scope:** this grants compute to the project, not to a list of individual people. Anyone who can cause a
 session worker to start there can cause provisioning, including by opening a session. Apply quotas and
