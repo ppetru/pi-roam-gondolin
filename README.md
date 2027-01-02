@@ -24,6 +24,9 @@ access. Each start uses a fresh system disk; `/root` and uploads stay on Pi. Loc
 disk behavior. The two modes are not interchangeable for a saved sandbox.
 On a planned stop, the private home now stays open for guest writeback during `sync`.
 
+**[Reset warning](#remote-execution).** Settings and agent tools now say that resetting deletes saved files
+and uploads. Use Restart, not Reset, to keep your home.
+
 **[Remote home policy](#remote-home-policy)** lets operators assign filesystem quotas before the first guest
 write and refuse to boot a home whose storage policy is missing or incomplete.
 
@@ -31,7 +34,8 @@ write and refuse to boot a home whose storage policy is missing or incomplete.
 session for an independent machine, come back to the same session for its files. No machine needs to be
 chosen. A new conversation branch within an existing session shares that session's sandbox.
 When all slots are busy, a pending first message and attachment can now continue on the same page once a slot opens.
-On Roam 1.12, a failed first VM start can return the unsent draft and its attachments to the original composer.
+On Roam 1.12, a failed sandbox creation or first VM start can return unsent work to a draft in the same tab.
+See [where to find the draft](#automatic-session-sandboxes) before sending again.
 
 **[Project profiles](#server-managed-session-profiles).** Give new sessions a preselected build and size,
 and let the server set network access for all profiled sessions in a project. No per-session setup. Moving
