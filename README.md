@@ -31,6 +31,7 @@ write and refuse to boot a home whose storage policy is missing or incomplete.
 session for an independent machine, come back to the same session for its files. No machine needs to be
 chosen. A new conversation branch within an existing session shares that session's sandbox.
 When all slots are busy, a pending first message and attachment can now continue on the same page once a slot opens.
+On Roam 1.12, a failed first VM start can return the unsent draft and its attachments to the original composer.
 
 **[Project profiles](#server-managed-session-profiles).** Give new sessions a preselected build and size,
 and let the server set network access for all profiled sessions in a project. No per-session setup. Moving
