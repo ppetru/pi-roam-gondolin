@@ -262,8 +262,8 @@ function restart() {
 function reset() {
 	return lifecycle(
 		"reset",
-		"Stops a Gondolin sandbox's VM and makes its system disk anew from the image: what was installed and `/root` " +
-			`go; linked folders stay as they are. Also needs Work on This device where you are.`,
+		"Stops a Gondolin sandbox and deletes its saved files and uploads in `/root`, including the remote home. " +
+			"Resets the system disk; linked folders stay. Use restart to keep `/root`. Also needs Work on This device where you are.",
 		(ref, ctx) => ref.reset(ctx),
 	);
 }
