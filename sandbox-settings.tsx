@@ -37,7 +37,7 @@ export function SandboxSettingsPart({
 	// What the person typed and hasn't saved yet; none: the fields show the settings as they are now.
 	const [draft, setDraft] = useState<SettingsDraft>();
 	const [saved, setSaved] = useState(false);
-	// Reset asks once more: it removes what was installed in the sandbox.
+	// Reset asks once more: it deletes saved work, including the remote home.
 	const [confirming, setConfirming] = useState(false);
 	const shown = draft ?? draftOf(settings);
 	const read = settingsOf(shown);

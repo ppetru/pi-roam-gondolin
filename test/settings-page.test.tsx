@@ -157,6 +157,19 @@ it("hands a secret's value to the server when its field is left, and saves only 
 	assert.ok(!JSON.stringify(sent).includes("ghp_secret"), "the value is not in the change");
 });
 
+it("warns about saved files and uploads before issuing a reset", async () => {
+	const on = await opened(
+		{ ...DEFAULT_SETTINGS, remoteId: "remote", imageBuildId: "1d86e7c2-9d2d-52ba-9985-152b988442a3" },
+		RUNNING,
+	);
+	const resets = () => on.log.calls.filter(({ method }) => method === "reset").length;
+	await on.user.click(await on.screen.findByRole("button", { name: "Reset sandbox…" }));
+	await on.screen.findByText(/deletes .*saved files and uploads in \/root/);
+	assert.equal(resets(), 0);
+	await on.user.click(await on.screen.findByRole("button", { name: "Delete saved files and reset" }));
+	await waitFor(() => assert.equal(resets(), 1));
+});
+
 it("stops the VM", async () => {
 	const on = await opened(DEFAULT_SETTINGS, RUNNING);
 	await on.user.click(await on.screen.findByRole("button", { name: "Stop now" }));

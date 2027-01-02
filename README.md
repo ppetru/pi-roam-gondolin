@@ -262,7 +262,7 @@ linked folders. Pi serves these from the controller over Gondolin VFS. Each star
 that directory. Don't link other folders there. The system disk is temporary: tools installed outside
 `/root` disappear at stop. Bake them into the image or keep a reproducible setup in your project. There is
 no checkpoint transfer. A disconnect ends running commands; check their effects before retrying. Back up the
-home and Pi state together. **Reset system disk and deletion both remove the private home and uploads.**
+home and Pi state together. **Reset and deletion both remove the private home and uploads.**
 
 On a normal stop, the plugin closes channels and gives the guest up to ten seconds to sync while the
 private home is still available. A profile revocation takes priority over that wait. This is best effort,
@@ -330,8 +330,10 @@ can end the workaround early. Check write errors and keep backups. Recheck at SD
 8. **Use it in a session**: under **Where it works** when you start a session (or **Change location…** in one), pick
    the sandbox among the machines, then a folder in it (`/workspace/app`, `/root`).
 
-Settings also has **Restart**, **Stop now** and **Reset system disk** (a new system disk from the image: what was
-installed in it goes). Changing what the VM runs (folders, secrets, network, size) restarts it at its next use.
+Use **Restart** or **Stop now** to end programs but keep the sandbox’s `/root`. **Reset sandbox…** asks for
+confirmation: **Delete saved files and reset** removes the sandbox’s saved files and uploads in `/root`, as
+well as installed packages. Linked folders stay. A remote reset deletes the old home **before** creating the
+new one, even if that creation fails. Changing folders, secrets, network or size restarts the VM at its next use.
 
 ### Private services
 
@@ -413,7 +415,7 @@ verify the source yourself and protect the server's image store from untrusted w
 
 Keep the original image with your backups. If it disappears, the sandbox refuses to start rather than
 silently creating a new disk. Reimport the exact build and start again. If the disk or `disk.json` alone
-is missing, restore the matching pair. **Reset system disk** deliberately discards work and starts again
+is missing, restore the matching pair. **Reset sandbox…** deliberately discards work and starts again
 from the same selected build. It is not a recovery command.
 
 ### Standard image
